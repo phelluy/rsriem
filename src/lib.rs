@@ -206,19 +206,39 @@ pub fn riem_sw(wl: [f64; 3], wr: [f64; 3], xi: f64, prm: &ShallowWater) -> [f64;
 
     let g = prm.g;
 
+    let cl = f64::sqrt(g * hl);
+    let cr = f64::sqrt(g * hr);
+
     // critère d'apparition du vide
-    let crit = ul - ur + 2. * f64::sqrt(g * hl) + 2. * f64::sqrt(g * hr);
+    let crit = ul - ur + 2. * cl + 2. * cr;
+
+    // cas du vide : les deux détentes se croisent avant que la hauteur d'eau ne
+    // s'annule, il n'y a pas d'état intermédiaire et un lit sec (h = 0) occupe
+    // l'intervalle [ul + 2 cl, ur - 2 cr] (qui est non vide car crit < 0)
+    if crit < 0. {
+        let (h, u, v) = if xi < ul - cl {
+            (hl, ul, vl)
+        } else if xi < ul + 2. * cl {
+            // détente gauche, poussée jusqu'à h = 0
+            let u1 = (ul + 2. * cl + 2. * xi) / 3.;
+            ((u1 - xi) * (u1 - xi) / g, u1, vl)
+        } else if xi < ur - 2. * cr {
+            // lit sec
+            (0., 0., 0.)
+        } else if xi < ur + cr {
+            // détente droite, issue de h = 0
+            let u2 = (ur - 2. * cr + 2. * xi) / 3.;
+            ((u2 - xi) * (u2 - xi) / g, u2, vr)
+        } else {
+            (hr, ur, vr)
+        };
+        return [h, h * u, h * v];
+    }
 
     // méthode de Newton
     let mut hs = 1e-6;
     let mut dh: f64 = 1.;
     let mut iter = 0;
-
-    if crit < 0. {
-        hs = 1e-10;
-        dh = 0.;
-        println!("Vacuum ! crit={}", crit);
-    }
 
     while dh.abs() > 1e-12 {
         dh = -k(hl, ul, hr, ur, hs, prm) / dk(hl, hr, hs, prm);
@@ -236,6 +256,8 @@ pub fn riem_sw(wl: [f64; 3], wr: [f64; 3], xi: f64, prm: &ShallowWater) -> [f64;
 
     let us1 = ul - (hs - hl) * z(hl, hs, prm);
     let us2 = ur + (hs - hr) * z(hr, hs, prm);
+    // us1 = us2 à convergence ; la moyenne n'est qu'une sécurité numérique
+    let ustar = 0.5 * (us1 + us2);
 
     let (lambda1m, lambda1p) = if hs < hl {
         (ul - sqrt(g * hl), us1 - sqrt(g * hs))
@@ -257,12 +279,12 @@ pub fn riem_sw(wl: [f64; 3], wr: [f64; 3], xi: f64, prm: &ShallowWater) -> [f64;
     } else if xi < lambda1p {
         let u1 = (ul + 2. * sqrt(g * hl) + 2. * xi) / 3.;
         ((u1 - xi) * (u1 - xi) / g, u1, vl)
-    } else if xi < us1 {
-        (hs, 0.5 * (us1 + us2), 0.)
-    } else if xi < us2 {
-        (hs, 0.5 * (us1 + us2), 0.)
+    } else if xi < ustar {
+        // état étoile à gauche du contact (2-onde) : v = vl
+        (hs, ustar, vl)
     } else if xi < lambda2m {
-        (hs, us2, vr)
+        // état étoile à droite du contact (2-onde) : v = vr
+        (hs, ustar, vr)
     } else if xi < lambda2p {
         let u2 = (ur - 2. * sqrt(g * hr) + 2. * xi) / 3.;
         ((u2 - xi) * (u2 - xi) / g, u2, vr)
