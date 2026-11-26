@@ -45,7 +45,18 @@ Les énoncés principaux sont :
 * `bisectSeq_length`, `bisectSeq_invariant`, `bisectSeq_tendsto` : la
   dichotomie converge globalement vers `h_*` ;
 * `shock_speed_lt_lambda_left`, `shock_speed_lt_ustar` : deux des inégalités
-  d'entropie de Lax pour un `1`-choc.
+  d'entropie de Lax pour un `1`-choc ;
+* `phiD2_neg` : `φ''_a < 0`, donc `φ_a` est concave et `k` est convexe ;
+* `hasDerivAt_phi`, `deriv_phiD1_of_ne` : `φ'_a` et `φ''_a` sont bien les
+  dérivées de `φ_a` et de `φ'_a` ;
+* `strictConcaveOn_phi_of_lt`, `strictConcaveOn_phi_of_gt` : `φ_a` est
+  strictement concave sur chaque branche ;
+* `strictConvexOn_k_of_lt`, `strictConvexOn_k_of_gt` : `k` est strictement
+  convexe sur `]0, min h_l h_r[` et sur `]max h_l h_r, +∞[` ;
+* `le_of_convexOn` : inégalité de la tangente pour une fonction convexe ;
+* `newton_step_k_le_root` : un pas de Newton démarré à gauche de `h_*` reste
+  strictement à droite du point courant et à gauche de `h_*`, ce qui donne la
+  convergence monotone de l'algorithme du solveur.
 
 Aucun `sorry` : voir `lakefile.lean`, qui transforme les `sorry` en erreurs.
 -/
@@ -285,7 +296,7 @@ theorem continuousOn_k {g ul ur hl hr : ℝ} (hg : 0 < g) (hgl : 0 < hl) (hgr : 
   rw [hfun]
   exact (((continuousOn_const (s := Ioi (0 : ℝ)) (c := ul)).sub h1).sub continuousOn_const).sub h2
 
-/-- Lemme 4.2 du document : pour `h` petit, `k h = crit - 4√(gh)`. -/
+/-- Lemme 4.3 du document : pour `h` petit, `k h = crit - 4√(gh)`. -/
 lemma k_eq_of_le {g ul ur hl hr h : ℝ} (hg : 0 < g) (hgl : 0 < hl) (hgr : 0 < hr)
     (hpos : 0 < h) (hle : h ≤ hl) (hle' : h ≤ hr) :
     k g ul ur hl hr h = crit g ul ur hl hr - 4 * Real.sqrt (g * h) := by
@@ -297,7 +308,7 @@ lemma k_eq_of_le {g ul ur hl hr h : ℝ} (hg : 0 < g) (hgl : 0 < hl) (hgr : 0 < 
   nlinarith [e1, e2, e3]
 
 /-- Encadrement inférieur : si `crit > 0`, `k` est strictement positive quelque
-part (lemme 4.2 du document). -/
+part (lemme 4.3 du document). -/
 lemma exists_pos_k {g ul ur hl hr : ℝ} (hg : 0 < g) (hgl : 0 < hl) (hgr : 0 < hr)
     (hcrit : 0 < crit g ul ur hl hr) :
     ∃ h0, 0 < h0 ∧ h0 ≤ hl ∧ h0 ≤ hr ∧ 0 < k g ul ur hl hr h0 := by
@@ -330,7 +341,7 @@ lemma exists_pos_k {g ul ur hl hr : ℝ} (hg : 0 < g) (hgl : 0 < hl) (hgr : 0 < 
       _ = c / 8 := h8
   linarith
 
-/-- Encadrement supérieur : `k` prend des valeurs strictement négatives (lemme 4.3). -/
+/-- Encadrement supérieur : `k` prend des valeurs strictement négatives (lemme 4.4). -/
 lemma exists_neg_k {g ul ur hl hr : ℝ} (hg : 0 < g) (hgl : 0 < hl) (hgr : 0 < hr) :
     ∃ H, 0 < H ∧ hl ≤ H ∧ hr ≤ H ∧ k g ul ur hl hr H < 0 := by
   set c1 := Real.sqrt (g / (2 * hl)) with hc1
@@ -378,7 +389,7 @@ lemma exists_neg_k {g ul ur hl hr : ℝ} (hg : 0 < g) (hgl : 0 < hl) (hgr : 0 < 
   rw [k_eq]
   nlinarith [hb1, hb2]
 
-/-- Théorème 4.4 du document : existence et unicité de la hauteur `h_*` de
+/-- Théorème 4.5 du document : existence et unicité de la hauteur `h_*` de
 l'état intermédiaire, dans le cas sans apparition du vide. -/
 theorem exists_unique_star {g ul ur hl hr : ℝ} (hg : 0 < g) (hgl : 0 < hl) (hgr : 0 < hr)
     (hcrit : 0 < crit g ul ur hl hr) :
@@ -397,7 +408,7 @@ theorem exists_unique_star {g ul ur hl hr : ℝ} (hg : 0 < g) (hgl : 0 < hl) (hg
   exact (hinj (mem_Ioi.2 (lt_of_lt_of_le h0pos hxI.1)) (mem_Ioi.2 hypos)
     (by rw [hxk, hyk])).symm
 
-/-- Théorème 4.4 du document, forme utilisable : les deux formules du code
+/-- Théorème 4.5 du document, forme utilisable : les deux formules du code
 (`us1` et `us2`) pour la vitesse intermédiaire coïncident. -/
 theorem us1_eq_us2 {g ul ur hl hr hstar : ℝ} (hk : k g ul ur hl hr hstar = 0) :
     ul - phi g hl hstar = ur + phi g hr hstar := by
@@ -574,6 +585,481 @@ theorem shock_speed_lt_ustar {g hl hs : ℝ} (hg : 0 < g) (hhl : 0 < hl) (hhs : 
   have : 0 < Real.sqrt (g * (hs + hl) / (2 * hl * hs)) := Real.sqrt_pos.2 hpos1
   nlinarith
 
+/-! ### Courbure de la courbe d'onde
+
+La dérivée seconde de `φ_a` est strictement négative : la courbe d'onde est
+strictement concave, donc `k` (qui est `u_l - u_r` moins une somme de deux
+courbes d'onde) est strictement convexe. C'est la propriété qui fait converger
+Newton depuis la gauche de `h_*` (voir `stvenant.tex`, §5).
+-/
+
+/-- Dérivée première de la courbe d'onde `φ_a` (les deux branches donnent la
+même valeur en `h = a`, à savoir `√(g/a)`). -/
+def phiD1 (g a h : ℝ) : ℝ :=
+  if h < a then Real.sqrt (g / h)
+  else Real.sqrt (g / 2) * (a ^ 2 + a * h + 2 * h ^ 2) /
+    (2 * Real.sqrt a * Real.sqrt h ^ 3 * Real.sqrt (a + h))
+
+/-- Dérivée seconde de la courbe d'onde `φ_a`. -/
+def phiD2 (g a h : ℝ) : ℝ :=
+  if h < a then -(Real.sqrt g / 2) / Real.sqrt h ^ 3
+  else -(Real.sqrt (g / 2) / 4) * Real.sqrt a ^ 3 * (3 * a + 5 * h) /
+    (Real.sqrt (a + h) ^ 3 * Real.sqrt h ^ 5)
+
+lemma phiD1_of_lt {g a h : ℝ} (hlt : h < a) :
+    phiD1 g a h = Real.sqrt (g / h) := by
+  simp only [phiD1, ite_eq_left hlt]
+
+lemma phiD1_of_ge {g a h : ℝ} (hge : ¬ h < a) :
+    phiD1 g a h = Real.sqrt (g / 2) * (a ^ 2 + a * h + 2 * h ^ 2) /
+      (2 * Real.sqrt a * Real.sqrt h ^ 3 * Real.sqrt (a + h)) := by
+  simp only [phiD1, ite_eq_right hge]
+
+lemma phiD2_of_lt {g a h : ℝ} (hlt : h < a) :
+    phiD2 g a h = -(Real.sqrt g / 2) / Real.sqrt h ^ 3 := by
+  simp only [phiD2, ite_eq_left hlt]
+
+lemma phiD2_of_ge {g a h : ℝ} (hge : ¬ h < a) :
+    phiD2 g a h = -(Real.sqrt (g / 2) / 4) * Real.sqrt a ^ 3 * (3 * a + 5 * h) /
+      (Real.sqrt (a + h) ^ 3 * Real.sqrt h ^ 5) := by
+  simp only [phiD2, ite_eq_right hge]
+
+/-- La dérivée seconde de la courbe d'onde est strictement négative :
+`φ_a` est strictement concave sur `]0, +∞[` (lemme 3.5 et corollaire 3.6 du
+document ; ici, branche par branche). -/
+theorem phiD2_neg {g a h : ℝ} (hg : 0 < g) (ha : 0 < a) (hh : 0 < h) :
+    phiD2 g a h < 0 := by
+  have hg' : 0 < Real.sqrt g := Real.sqrt_pos.2 hg
+  have ha' : 0 < Real.sqrt a := Real.sqrt_pos.2 ha
+  have hh' : 0 < Real.sqrt h := Real.sqrt_pos.2 hh
+  have hg2 : 0 < Real.sqrt (g / 2) := Real.sqrt_pos.2 (by positivity)
+  by_cases hlt : h < a
+  · rw [phiD2_of_lt hlt]
+    have h3 : 0 < Real.sqrt h ^ 3 := by positivity
+    have h1 : -(Real.sqrt g / 2) < 0 := by linarith
+    exact div_neg_of_neg_of_pos h1 h3
+  · rw [phiD2_of_ge hlt]
+    have h5 : 0 < Real.sqrt h ^ 5 := by positivity
+    have h3 : 0 < Real.sqrt (a + h) ^ 3 := by
+      have : 0 < Real.sqrt (a + h) := Real.sqrt_pos.2 (by linarith)
+      positivity
+    have h35 : 0 < Real.sqrt (a + h) ^ 3 * Real.sqrt h ^ 5 := mul_pos h3 h5
+    have hnum : -(Real.sqrt (g / 2) / 4) * Real.sqrt a ^ 3 * (3 * a + 5 * h) < 0 := by
+      have h1 : 0 < Real.sqrt (g / 2) / 4 := by positivity
+      have h2 : 0 < Real.sqrt a ^ 3 := by positivity
+      have h3' : 0 < 3 * a + 5 * h := by linarith
+      nlinarith [mul_pos (mul_pos h1 h2) h3']
+    exact div_neg_of_neg_of_pos hnum h35
+
+/-- La dérivée de `φ_a` sur la branche détente. -/
+lemma hasDerivAt_phiRare {g a x : ℝ} (hg : 0 < g) (hx0 : 0 < x) :
+    HasDerivAt (phiRare g a) (Real.sqrt (g / x)) x := by
+  have h1 : HasDerivAt (fun y : ℝ => Real.sqrt y - Real.sqrt a) (1 / (2 * Real.sqrt x)) x := by
+    simpa using (Real.hasDerivAt_sqrt hx0.ne').sub_const (Real.sqrt a)
+  have h2 : HasDerivAt (phiRare g a) (2 * Real.sqrt g * (1 / (2 * Real.sqrt x))) x :=
+    h1.const_mul _
+  convert h2 using 1
+  rw [Real.sqrt_div hg.le]
+  field_simp
+
+/-- La dérivée de `φ_a` sur la branche choc. -/
+lemma hasDerivAt_phiShock {g a x : ℝ} (hg : 0 < g) (ha : 0 < a) (hx : a < x) :
+    HasDerivAt (phiShock g a)
+      (Real.sqrt (g / 2) * (a ^ 2 + a * x + 2 * x ^ 2) /
+        (2 * Real.sqrt a * Real.sqrt x ^ 3 * Real.sqrt (a + x))) x := by
+  have hx0 : 0 < x := ha.trans hx
+  have hinner : HasDerivAt (fun y : ℝ => g * ((a + y) / (2 * a * y)))
+      (g * ((1 * (2 * a * x) - (a + x) * (2 * a)) / (2 * a * x) ^ 2)) x := by
+    have hnum : HasDerivAt (fun y : ℝ => a + y) 1 x := by
+      simpa using (hasDerivAt_id x).const_add a
+    have hden : HasDerivAt (fun y : ℝ => 2 * a * y) (2 * a) x := by
+      simpa using (hasDerivAt_id x).const_mul (2 * a)
+    exact (hnum.div hden (by positivity)).const_mul g
+  have hsqrt := hinner.sqrt (by positivity)
+  have hprod : HasDerivAt (fun y : ℝ => (y - a) * Real.sqrt (g * ((a + y) / (2 * a * y))))
+      (Real.sqrt (g * ((a + x) / (2 * a * x))) + (x - a) *
+        (g * ((1 * (2 * a * x) - (a + x) * (2 * a)) / (2 * a * x) ^ 2) /
+          (2 * Real.sqrt (g * ((a + x) / (2 * a * x)))))) x := by
+    have h1 : HasDerivAt (fun y : ℝ => y - a) 1 x := by
+      simpa using (hasDerivAt_id x).sub_const a
+    have h2 := h1.mul hsqrt
+    convert h2 using 1
+    ring
+  convert hprod using 1
+  · rfl
+  have hs1 : Real.sqrt (g * ((a + x) / (2 * a * x)))
+      = Real.sqrt (g / 2) * Real.sqrt (a + x) / (Real.sqrt a * Real.sqrt x) := by
+    rw [show g * ((a + x) / (2 * a * x)) = g / 2 * ((a + x) / (a * x)) by ring]
+    rw [Real.sqrt_mul (x := g / 2) (by positivity : (0:ℝ) ≤ g / 2),
+      Real.sqrt_div (by positivity : (0:ℝ) ≤ a + x) (a * x),
+      Real.sqrt_mul (x := a) ha.le]
+    ring
+  rw [hs1]
+  field_simp
+  ring_nf
+  have hx2 : Real.sqrt x ^ 2 = x := Real.sq_sqrt hx0.le
+  have hx4 : Real.sqrt x ^ 4 = x ^ 2 := by
+    rw [show (4:ℕ) = 2 * 2 by norm_num, pow_mul, Real.sq_sqrt hx0.le]
+  have ha2 : Real.sqrt a ^ 2 = a := Real.sq_sqrt ha.le
+  have hs2 : Real.sqrt (a + x) ^ 2 = a + x := Real.sq_sqrt (by linarith)
+  have hc2 : Real.sqrt (g * (1 / 2)) ^ 2 = g * (1 / 2) := Real.sq_sqrt (by positivity)
+  rw [hx4, hx2, ha2, hs2, hc2]
+  ring
+
+/-- Dérivée de `phiD1` sur la branche choc (c'est `phiD2`). -/
+lemma hasDerivAt_phiD1_gt {g a x : ℝ} (hg : 0 < g) (ha : 0 < a) (hx : a < x) :
+    HasDerivAt (fun y : ℝ => Real.sqrt (g / 2) * (a ^ 2 + a * y + 2 * y ^ 2) /
+      (2 * Real.sqrt a * Real.sqrt y ^ 3 * Real.sqrt (a + y))) (phiD2 g a x) x := by
+  have hx0 : 0 < x := ha.trans hx
+  have hN : HasDerivAt (fun y : ℝ => a ^ 2 + a * y + 2 * y ^ 2) (a + 4 * x) x := by
+    have h1 : HasDerivAt (fun y : ℝ => a ^ 2 + a * y) a x := by
+      simpa using (hasDerivAt_id x).const_mul a |>.const_add (a ^ 2)
+    have h2 : HasDerivAt (fun y : ℝ => 2 * y ^ 2) (2 * (2 * x)) x := by
+      simpa using (hasDerivAt_pow 2 x).const_mul 2
+    convert h1.add h2 using 1
+    ring
+  have hD : HasDerivAt (fun y : ℝ => Real.sqrt y ^ 3 * Real.sqrt (a + y))
+      (3 * Real.sqrt x ^ 2 * (1 / (2 * Real.sqrt x)) * Real.sqrt (a + x) +
+        Real.sqrt x ^ 3 * (1 / (2 * Real.sqrt (a + x)))) x := by
+    have hs : HasDerivAt (fun y : ℝ => Real.sqrt y) (1 / (2 * Real.sqrt x)) x :=
+      Real.hasDerivAt_sqrt hx0.ne'
+    have hp : HasDerivAt (fun y : ℝ => Real.sqrt y ^ 3)
+        (3 * Real.sqrt x ^ 2 * (1 / (2 * Real.sqrt x))) x := by
+      convert hs.pow 3 using 1
+    have hq : HasDerivAt (fun y : ℝ => Real.sqrt (a + y)) (1 / (2 * Real.sqrt (a + x))) x := by
+      have h1 : HasDerivAt (fun y : ℝ => a + y) 1 x := by
+        simpa using (hasDerivAt_id x).const_add a
+      convert h1.sqrt (by linarith) using 1
+    convert hp.mul hq using 1
+  have hnum : HasDerivAt (fun y : ℝ => Real.sqrt (g / 2) * (a ^ 2 + a * y + 2 * y ^ 2))
+      (Real.sqrt (g / 2) * (a + 4 * x)) x := hN.const_mul _
+  have hden : HasDerivAt (fun y : ℝ => 2 * Real.sqrt a * (Real.sqrt y ^ 3 * Real.sqrt (a + y)))
+      (2 * Real.sqrt a * (3 * Real.sqrt x ^ 2 * (1 / (2 * Real.sqrt x)) * Real.sqrt (a + x) +
+        Real.sqrt x ^ 3 * (1 / (2 * Real.sqrt (a + x))))) x := hD.const_mul _
+  have hquot := hnum.div hden (by positivity)
+  convert hquot using 1
+  · ext y
+    simp only [Pi.div_apply]
+    ring
+  · rw [phiD2_of_ge (by linarith : ¬ x < a)]
+    field_simp
+    ring_nf
+    have hx2 : Real.sqrt x ^ 2 = x := Real.sq_sqrt hx0.le
+    have ha4 : Real.sqrt a ^ 4 = a ^ 2 := by
+      rw [show (4:ℕ) = 2 * 2 by norm_num, pow_mul, Real.sq_sqrt ha.le]
+    have hs2 : Real.sqrt (a + x) ^ 2 = a + x := Real.sq_sqrt (by linarith)
+    rw [ha4, hx2, hs2]
+    ring
+
+/-- Dérivée de `phiD1` sur la branche détente (c'est `phiD2`). -/
+lemma hasDerivAt_phiD1_lt {g a x : ℝ} (hg : 0 < g) (hx0 : 0 < x) (hx : x < a) :
+    HasDerivAt (fun y : ℝ => Real.sqrt (g / y)) (phiD2 g a x) x := by
+  have h1 : HasDerivAt (fun y : ℝ => (Real.sqrt y)⁻¹)
+      (-(1 / (2 * Real.sqrt x)) / (Real.sqrt x) ^ 2) x :=
+    (Real.hasDerivAt_sqrt hx0.ne').inv (Real.sqrt_pos.2 hx0).ne'
+  have hfun : (fun y : ℝ => Real.sqrt (g / y)) = fun y => Real.sqrt g * (Real.sqrt y)⁻¹ := by
+    ext y
+    rw [Real.sqrt_div hg.le, div_eq_mul_inv]
+  rw [hfun, phiD2_of_lt hx]
+  have h2 : HasDerivAt (fun y : ℝ => Real.sqrt g * (Real.sqrt y)⁻¹)
+      (Real.sqrt g * (-(1 / (2 * Real.sqrt x)) / (Real.sqrt x) ^ 2)) x := h1.const_mul _
+  convert h2 using 1
+  field_simp
+
+
+/-- Sur chaque branche, `phiD1` est la dérivée de `φ_a` (lemme 3.2 du document). -/
+theorem hasDerivAt_phi_of_lt {g a x : ℝ} (hg : 0 < g) (ha : 0 < a) (hx0 : 0 < x)
+    (hx : x < a) : HasDerivAt (phi g a) (phiD1 g a x) x := by
+  have hbranch : HasDerivAt (phiRare g a) (phiD1 g a x) x := by
+    rw [phiD1_of_lt hx]
+    exact hasDerivAt_phiRare hg hx0
+  have hev : phi g a =ᶠ[𝓝 x] phiRare g a := by
+    filter_upwards [Ioo_mem_nhds (by linarith : x / 2 < x) hx] with y hy
+    exact phi_eq_of_le ha (by linarith [hy.1]) hy.2.le
+  exact hbranch.congr_of_eventuallyEq hev
+
+theorem hasDerivAt_phi_of_gt {g a x : ℝ} (hg : 0 < g) (ha : 0 < a) (hx : a < x) :
+    HasDerivAt (phi g a) (phiD1 g a x) x := by
+  have hx0 : 0 < x := ha.trans hx
+  have hbranch : HasDerivAt (phiShock g a) (phiD1 g a x) x := by
+    rw [phiD1_of_ge (by linarith : ¬ x < a)]
+    exact hasDerivAt_phiShock hg ha hx
+  have hev : phi g a =ᶠ[𝓝 x] phiShock g a := by
+    filter_upwards [Ioi_mem_nhds hx] with y hy
+    exact phi_eq_of_ge hg hy.le
+  exact hbranch.congr_of_eventuallyEq hev
+
+
+/-- `φ'_a` est strictement positive. -/
+lemma phiD1_pos {g a h : ℝ} (hg : 0 < g) (ha : 0 < a) (hh : 0 < h) : 0 < phiD1 g a h := by
+  by_cases hlt : h < a
+  · rw [phiD1_of_lt hlt]
+    exact Real.sqrt_pos.2 (div_pos hg hh)
+  · rw [phiD1_of_ge hlt]
+    have hnum : 0 < Real.sqrt (g / 2) * (a ^ 2 + a * h + 2 * h ^ 2) := by
+      have h1 : 0 < Real.sqrt (g / 2) := Real.sqrt_pos.2 (by positivity)
+      have h2 : 0 < a ^ 2 + a * h + 2 * h ^ 2 := by nlinarith
+      exact mul_pos h1 h2
+    have hden : 0 < 2 * Real.sqrt a * Real.sqrt h ^ 3 * Real.sqrt (a + h) := by
+      have h1 : 0 < Real.sqrt a := Real.sqrt_pos.2 ha
+      have h2 : 0 < Real.sqrt h := Real.sqrt_pos.2 hh
+      have h3 : 0 < Real.sqrt (a + h) := Real.sqrt_pos.2 (by linarith)
+      positivity
+    exact div_pos hnum hden
+
+/-- `φ'_a` est la dérivée de `φ_a` en dehors de `h = a` (où la formule par
+morceaux n'est pas dérivable terme à terme). -/
+theorem hasDerivAt_phi {g a x : ℝ} (hg : 0 < g) (ha : 0 < a) (hx0 : 0 < x) (hne : x ≠ a) :
+    HasDerivAt (phi g a) (phiD1 g a x) x := by
+  rcases lt_or_gt_of_ne hne with hlt | hgt
+  · exact hasDerivAt_phi_of_lt hg ha hx0 hlt
+  · exact hasDerivAt_phi_of_gt hg ha hgt
+
+lemma deriv_phi_of_ne {g a x : ℝ} (hg : 0 < g) (ha : 0 < a) (hx0 : 0 < x) (hne : x ≠ a) :
+    deriv (phi g a) x = phiD1 g a x :=
+  (hasDerivAt_phi hg ha hx0 hne).deriv
+
+/-- `φ''_a` est la dérivée de `φ'_a` en dehors de `h = a`. -/
+lemma deriv_phiD1_of_ne {g a x : ℝ} (hg : 0 < g) (ha : 0 < a) (hx0 : 0 < x) (hne : x ≠ a) :
+    deriv (phiD1 g a) x = phiD2 g a x := by
+  rcases lt_or_gt_of_ne hne with hlt | hgt
+  · have hb := hasDerivAt_phiD1_lt (g := g) (a := a) (x := x) hg hx0 hlt
+    refine (hb.congr_of_eventuallyEq ?_).deriv
+    filter_upwards [Ioo_mem_nhds (by linarith : x / 2 < x) hlt] with y hy
+    exact phiD1_of_lt hy.2
+  · have hb := hasDerivAt_phiD1_gt (g := g) (a := a) (x := x) hg ha hgt
+    refine (hb.congr_of_eventuallyEq ?_).deriv
+    filter_upwards [Ioi_mem_nhds hgt] with y hy
+    exact phiD1_of_ge (not_lt_of_ge hy.le)
+
+lemma continuousOn_phiD1_lt {g a : ℝ} (_hg : 0 < g) :
+    ContinuousOn (phiD1 g a) (Ioo 0 a) := by
+  have hinner : ContinuousOn (fun y : ℝ => g / y) (Ioo 0 a) :=
+    continuousOn_const.div continuousOn_id (fun y hy => hy.1.ne')
+  have hcont : ContinuousOn (fun y : ℝ => Real.sqrt (g / y)) (Ioo 0 a) :=
+    Real.continuous_sqrt.comp_continuousOn hinner
+  exact hcont.congr (fun y hy => phiD1_of_lt hy.2)
+
+lemma continuousOn_phiD1_gt {g a : ℝ} (_hg : 0 < g) (ha : 0 < a) :
+    ContinuousOn (phiD1 g a) (Ioi a) := by
+  have hsqrt : ContinuousOn (fun y : ℝ => Real.sqrt y) (Ioi a) :=
+    Real.continuous_sqrt.continuousOn
+  have hsum : ContinuousOn (fun y : ℝ => Real.sqrt (a + y)) (Ioi a) :=
+    Real.continuous_sqrt.comp_continuousOn
+      ((continuous_const.add continuous_id).continuousOn)
+  have hpoly : ContinuousOn (fun y : ℝ => a ^ 2 + a * y + 2 * y ^ 2) (Ioi a) :=
+    (continuousOn_const.add (continuousOn_const.mul continuousOn_id)).add
+      (continuousOn_const.mul (continuousOn_id.pow 2))
+  have hden : ContinuousOn (fun y : ℝ => 2 * Real.sqrt a * Real.sqrt y ^ 3 * Real.sqrt (a + y))
+      (Ioi a) :=
+    (continuousOn_const.mul (hsqrt.pow 3)).mul hsum
+  have hne : ∀ y ∈ Ioi a, 2 * Real.sqrt a * Real.sqrt y ^ 3 * Real.sqrt (a + y) ≠ 0 := by
+    intro y hy
+    have hy0 : (0:ℝ) < y := ha.trans hy
+    have h1 : 0 < Real.sqrt a := Real.sqrt_pos.2 ha
+    have h2 : 0 < Real.sqrt y := Real.sqrt_pos.2 hy0
+    have h3 : 0 < Real.sqrt (a + y) := Real.sqrt_pos.2 (by linarith)
+    exact (mul_pos (mul_pos (mul_pos two_pos h1) (pow_pos h2 3)) h3).ne'
+  have hquot : ContinuousOn (fun y : ℝ => Real.sqrt (g / 2) * (a ^ 2 + a * y + 2 * y ^ 2) /
+      (2 * Real.sqrt a * Real.sqrt y ^ 3 * Real.sqrt (a + y))) (Ioi a) :=
+    (continuousOn_const.mul hpoly).div hden hne
+  exact hquot.congr (fun y hy => phiD1_of_ge (not_lt_of_ge hy.le))
+
+/-- `φ'_a` est strictement décroissante sur la branche détente `]0, a[`. -/
+theorem strictAntiOn_phiD1_of_lt {g a : ℝ} (hg : 0 < g) (ha : 0 < a) :
+    StrictAntiOn (phiD1 g a) (Ioo 0 a) := by
+  refine strictAntiOn_of_deriv_neg (convex_Ioo 0 a) (continuousOn_phiD1_lt hg) ?_
+  intro x hx
+  rw [interior_Ioo] at hx
+  rw [deriv_phiD1_of_ne hg ha hx.1 hx.2.ne]
+  exact phiD2_neg hg ha hx.1
+
+/-- `φ'_a` est strictement décroissante sur la branche choc `]a, +∞[`. -/
+theorem strictAntiOn_phiD1_of_gt {g a : ℝ} (hg : 0 < g) (ha : 0 < a) :
+    StrictAntiOn (phiD1 g a) (Ioi a) := by
+  refine strictAntiOn_of_deriv_neg (convex_Ioi a) (continuousOn_phiD1_gt hg ha) ?_
+  intro x hx
+  rw [interior_Ioi] at hx
+  rw [deriv_phiD1_of_ne hg ha (ha.trans hx) hx.ne']
+  exact phiD2_neg hg ha (ha.trans hx)
+
+/-- Sur la branche détente, la dérivée de `φ_a` est strictement décroissante. -/
+lemma strictAntiOn_deriv_phi_of_lt {g a : ℝ} (hg : 0 < g) (ha : 0 < a) :
+    StrictAntiOn (deriv (phi g a)) (Ioo 0 a) := by
+  intro x hx y hy hxy
+  rw [deriv_phi_of_ne hg ha hx.1 hx.2.ne, deriv_phi_of_ne hg ha hy.1 hy.2.ne]
+  exact strictAntiOn_phiD1_of_lt hg ha hx hy hxy
+
+/-- Sur la branche choc, la dérivée de `φ_a` est strictement décroissante. -/
+lemma strictAntiOn_deriv_phi_of_gt {g a : ℝ} (hg : 0 < g) (ha : 0 < a) :
+    StrictAntiOn (deriv (phi g a)) (Ioi a) := by
+  intro x hx y hy hxy
+  rw [deriv_phi_of_ne hg ha (ha.trans hx) hx.ne', deriv_phi_of_ne hg ha (ha.trans hy) hy.ne']
+  exact strictAntiOn_phiD1_of_gt hg ha hx hy hxy
+
+/-- **`φ_a` est strictement concave sur `]0, a[`** (branche détente). -/
+theorem strictConcaveOn_phi_of_lt {g a : ℝ} (hg : 0 < g) (ha : 0 < a) :
+    StrictConcaveOn ℝ (Ioo 0 a) (phi g a) :=
+  StrictAntiOn.strictConcaveOn_of_deriv (convex_Ioo 0 a)
+    ((continuousOn_phi hg ha).mono (fun x hx => hx.1))
+    (by rw [interior_Ioo]; exact strictAntiOn_deriv_phi_of_lt hg ha)
+
+/-- **`φ_a` est strictement concave sur `]a, +∞[`** (branche choc). -/
+theorem strictConcaveOn_phi_of_gt {g a : ℝ} (hg : 0 < g) (ha : 0 < a) :
+    StrictConcaveOn ℝ (Ioi a) (phi g a) :=
+  StrictAntiOn.strictConcaveOn_of_deriv (convex_Ioi a)
+    ((continuousOn_phi hg ha).mono (fun x hx => ha.trans hx))
+    (by rw [interior_Ioi]; exact strictAntiOn_deriv_phi_of_gt hg ha)
+
+/-! ### Convexité de `k` et pas de Newton
+
+`k h = u_l - u_r - φ_{h_l}(h) - φ_{h_r}(h)` est une somme de deux fonctions
+strictement concaves changée de signe : elle est **strictement convexe** (et non
+concave). Sur la branche où les deux ondes sont des détentes
+(`0 < h < min h_l h_r`), on peut donc appliquer l'inégalité de la tangente, qui
+est le cœur de la convergence monotone de Newton depuis la gauche de `h_*`. -/
+
+/-- Dérivée de `k` (c'est l'analogue continu de la fonction `dk` du code Rust). -/
+def kD1 (g hl hr h : ℝ) : ℝ := -phiD1 g hl h - phiD1 g hr h
+
+lemma kD1_neg {g hl hr h : ℝ} (hg : 0 < g) (hhl : 0 < hl) (hhr : 0 < hr) (hh : 0 < h) :
+    kD1 g hl hr h < 0 := by
+  have h1 := phiD1_pos hg hhl hh
+  have h2 := phiD1_pos hg hhr hh
+  simp only [kD1]
+  linarith
+
+lemma hasDerivAt_k {g ul ur hl hr x : ℝ} (hg : 0 < g) (hhl : 0 < hl) (hhr : 0 < hr)
+    (hx0 : 0 < x) (hxl : x ≠ hl) (hxr : x ≠ hr) :
+    HasDerivAt (k g ul ur hl hr) (kD1 g hl hr x) x := by
+  have hl' : HasDerivAt (fun y : ℝ => phi g hl y) (phiD1 g hl x) x :=
+    hasDerivAt_phi hg hhl hx0 hxl
+  have hr' : HasDerivAt (fun y : ℝ => phi g hr y) (phiD1 g hr x) x :=
+    hasDerivAt_phi hg hhr hx0 hxr
+  have h1 : HasDerivAt (fun y : ℝ => ul - phi g hl y) (0 - phiD1 g hl x) x :=
+    (hasDerivAt_const x ul).sub hl'
+  have h2 : HasDerivAt (fun y : ℝ => ul - phi g hl y - ur) (0 - phiD1 g hl x) x :=
+    h1.sub_const ur
+  have h3 : HasDerivAt (fun y : ℝ => ul - phi g hl y - ur - phi g hr y)
+      ((0 - phiD1 g hl x) - phiD1 g hr x) x := by
+    refine (h2.sub hr').congr_of_eventuallyEq ?_
+    filter_upwards with y
+    simp only [Pi.sub_apply]
+  have hfun : k g ul ur hl hr
+      = fun y => ul - phi g hl y - ur - phi g hr y := by
+    funext y
+    exact k_eq g ul ur hl hr y
+  rw [hfun]
+  convert h3 using 1
+  simp only [kD1]
+  ring
+
+lemma deriv_k_of_ne {g ul ur hl hr x : ℝ} (hg : 0 < g) (hhl : 0 < hl) (hhr : 0 < hr)
+    (hx0 : 0 < x) (hxl : x ≠ hl) (hxr : x ≠ hr) :
+    deriv (k g ul ur hl hr) x = kD1 g hl hr x :=
+  (hasDerivAt_k hg hhl hhr hx0 hxl hxr).deriv
+
+/-- **`k` est strictement convexe là où les deux ondes sont des détentes.** -/
+theorem strictConvexOn_k_of_lt {g ul ur hl hr : ℝ} (hg : 0 < g) (hhl : 0 < hl)
+    (hhr : 0 < hr) :
+    StrictConvexOn ℝ (Ioo 0 (min hl hr)) (k g ul ur hl hr) := by
+  have hmono : StrictMonoOn (deriv (k g ul ur hl hr)) (interior (Ioo 0 (min hl hr))) := by
+    rw [interior_Ioo]
+    intro x hx y hy hxy
+    have hx0 : 0 < x := hx.1
+    have hy0 : 0 < y := hy.1
+    have hxl : x < hl := lt_of_lt_of_le hx.2 (min_le_left _ _)
+    have hxr : x < hr := lt_of_lt_of_le hx.2 (min_le_right _ _)
+    have hyl : y < hl := lt_of_lt_of_le hy.2 (min_le_left _ _)
+    have hyr : y < hr := lt_of_lt_of_le hy.2 (min_le_right _ _)
+    have h1 := strictAntiOn_phiD1_of_lt (g := g) (a := hl) hg hhl
+      (show x ∈ Ioo 0 hl from ⟨hx0, hxl⟩) (show y ∈ Ioo 0 hl from ⟨hy0, hyl⟩) hxy
+    have h2 := strictAntiOn_phiD1_of_lt (g := g) (a := hr) hg hhr
+      (show x ∈ Ioo 0 hr from ⟨hx0, hxr⟩) (show y ∈ Ioo 0 hr from ⟨hy0, hyr⟩) hxy
+    rw [deriv_k_of_ne hg hhl hhr hx0 hxl.ne hxr.ne,
+      deriv_k_of_ne hg hhl hhr hy0 hyl.ne hyr.ne]
+    simp only [kD1]
+    linarith
+  exact hmono.strictConvexOn_of_deriv (convex_Ioo _ _)
+    ((continuousOn_k hg hhl hhr).mono (fun x hx => hx.1))
+
+/-- **`k` est strictement convexe là où les deux ondes sont des chocs.** -/
+theorem strictConvexOn_k_of_gt {g ul ur hl hr : ℝ} (hg : 0 < g) (hhl : 0 < hl)
+    (hhr : 0 < hr) :
+    StrictConvexOn ℝ (Ioi (max hl hr)) (k g ul ur hl hr) := by
+  have hmono : StrictMonoOn (deriv (k g ul ur hl hr)) (interior (Ioi (max hl hr))) := by
+    rw [interior_Ioi]
+    intro x hx y hy hxy
+    have hx0 : 0 < x := (hhl.trans_le (le_max_left _ _)).trans hx
+    have hy0 : 0 < y := (hhl.trans_le (le_max_left _ _)).trans hy
+    have hxl : hl < x := lt_of_le_of_lt (le_max_left _ _) hx
+    have hxr : hr < x := lt_of_le_of_lt (le_max_right _ _) hx
+    have hyl : hl < y := lt_of_le_of_lt (le_max_left _ _) hy
+    have hyr : hr < y := lt_of_le_of_lt (le_max_right _ _) hy
+    have h1 := strictAntiOn_phiD1_of_gt (g := g) (a := hl) hg hhl
+      (show x ∈ Ioi hl from hxl) (show y ∈ Ioi hl from hyl) hxy
+    have h2 := strictAntiOn_phiD1_of_gt (g := g) (a := hr) hg hhr
+      (show x ∈ Ioi hr from hxr) (show y ∈ Ioi hr from hyr) hxy
+    rw [deriv_k_of_ne hg hhl hhr hx0 hxl.ne' hxr.ne',
+      deriv_k_of_ne hg hhl hhr hy0 hyl.ne' hyr.ne']
+    simp only [kD1]
+    linarith
+  exact hmono.strictConvexOn_of_deriv (convex_Ioi (max hl hr))
+    ((continuousOn_k hg hhl hhr).mono (fun x hx => (hhl.trans_le (le_max_left _ _)).trans hx))
+
+/-- **Inégalité de la tangente** : une fonction convexe et dérivable est
+au-dessus de sa tangente en tout point. -/
+lemma le_of_convexOn {f f' : ℝ → ℝ} {D : Set ℝ} (hconv : ConvexOn ℝ D f)
+    (hderiv : ∀ x ∈ D, HasDerivAt f (f' x) x) {x y : ℝ} (hx : x ∈ D) (hy : y ∈ D) :
+    f x + f' x * (y - x) ≤ f y := by
+  have hfx : deriv f x = f' x := (hderiv x hx).deriv
+  have hdiff : DifferentiableAt ℝ f x := (hderiv x hx).differentiableAt
+  rcases lt_trichotomy x y with hxy | heq | hxy
+  · have h := hconv.deriv_le_slope hx hy hxy hdiff
+    rw [hfx, slope_def_field, le_div_iff₀ (by linarith : (0:ℝ) < y - x)] at h
+    nlinarith [h]
+  · rw [heq]
+    simp
+  · have h := hconv.slope_le_deriv hy hx hxy hdiff
+    rw [hfx, slope_def_field, div_le_iff₀ (by linarith : (0:ℝ) < x - y)] at h
+    nlinarith [h]
+
+/-- **Un pas de Newton ne dépasse pas la racine** : si `f` est convexe, `f x > 0`,
+`f' x < 0` et `f h_* = 0`, alors le point de Newton `x - f x / f' x` est
+strictement à droite de `x` et reste à gauche de `h_*`. Autrement dit, Newton
+démarré à gauche de `h_*` reste à gauche de `h_*` : c'est l'ingrédient de la
+convergence monotone. -/
+theorem newton_step_le_root {f f' : ℝ → ℝ} {D : Set ℝ} {hstar x : ℝ}
+    (hconv : ConvexOn ℝ D f) (hderiv : ∀ z ∈ D, HasDerivAt f (f' z) z)
+    (hx : x ∈ D) (hs : hstar ∈ D) (hfx : 0 < f x) (hf'x : f' x < 0)
+    (hfs : f hstar = 0) :
+    x < x - f x / f' x ∧ x - f x / f' x ≤ hstar := by
+  have htan : f x + f' x * (hstar - x) ≤ 0 := by
+    have := le_of_convexOn hconv hderiv hx hs (x := x) (y := hstar)
+    linarith
+  have h1 : f x / f' x < 0 := div_neg_of_pos_of_neg hfx hf'x
+  have h2 : -(f x / f' x) ≤ hstar - x := by
+    rw [show -(f x / f' x) = -f x / f' x by ring, div_le_iff_of_neg hf'x]
+    linarith
+  constructor <;> linarith
+
+/-- Le pas de Newton pour `k`, tel qu'implémenté dans `src/lib.rs` : depuis la
+gauche de `h_*`, dans la zone où les deux ondes sont des détentes, il fournit un
+point strictement plus grand et encore majoré par `h_*`. -/
+theorem newton_step_k_le_root {g ul ur hl hr hstar x : ℝ} (hg : 0 < g) (hhl : 0 < hl)
+    (hhr : 0 < hr) (hx : x ∈ Ioo 0 (min hl hr)) (hs : hstar ∈ Ioo 0 (min hl hr))
+    (hkx : 0 < k g ul ur hl hr x) (hks : k g ul ur hl hr hstar = 0) :
+    x < x - k g ul ur hl hr x / kD1 g hl hr x ∧
+      x - k g ul ur hl hr x / kD1 g hl hr x ≤ hstar := by
+  have hconv : ConvexOn ℝ (Ioo 0 (min hl hr)) (k g ul ur hl hr) :=
+    (strictConvexOn_k_of_lt hg hhl hhr).convexOn
+  have hderiv : ∀ z ∈ Ioo 0 (min hl hr), HasDerivAt (k g ul ur hl hr) (kD1 g hl hr z) z := by
+    intro z hz
+    exact hasDerivAt_k hg hhl hhr hz.1
+      (lt_of_lt_of_le hz.2 (min_le_left _ _)).ne
+      (lt_of_lt_of_le hz.2 (min_le_right _ _)).ne
+  exact newton_step_le_root hconv hderiv hx hs hkx (kD1_neg hg hhl hhr hx.1) hks
+
 /-! ### Vérification : aucune hypothèse supplémentaire
 
 Les théorèmes ci-dessous ne dépendent que des axiomes standard de Lean 4
@@ -587,6 +1073,12 @@ ajouté. -/
 #print axioms StVenant.bisectSeq_tendsto
 #print axioms StVenant.k_pos_iff
 #print axioms StVenant.shock_speed_lt_ustar
+#print axioms StVenant.phiD2_neg
+#print axioms StVenant.strictConcaveOn_phi_of_lt
+#print axioms StVenant.strictConcaveOn_phi_of_gt
+#print axioms StVenant.strictConvexOn_k_of_lt
+#print axioms StVenant.strictConvexOn_k_of_gt
+#print axioms StVenant.newton_step_k_le_root
 
 
 end StVenant

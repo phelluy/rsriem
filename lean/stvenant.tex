@@ -427,6 +427,84 @@ $h\ge a$, $\courbe_a(h)\ge (h-a)\sqrt{g/(2a)}$ car $(a+h)/(h)\ge1$, d'où la
 divergence.
 \end{proof}
 
+\subsection{Courbure de la courbe d'onde}
+
+\begin{lemma}[dérivée seconde]\label{lem:derivee2}
+Pour $h>0$,
+\begin{equation}\label{eq:phi2}
+  \courbe_a''(h)=
+  \begin{cases}
+    -\dfrac{\sqrt g}{2\,h^{3/2}} & \text{si } h<a,\\[2.5ex]
+    -\dfrac14\sqrt{\dfrac g2}\;
+      \dfrac{a^{3/2}\,(3a+5h)}{(a+h)^{3/2}\,h^{5/2}} & \text{si } h>a .
+  \end{cases}
+\end{equation}
+En particulier $\courbe_a''(h)<0$ pour tout $h>0$, $h\ne a$. Les deux formules
+ont la même limite en $h=a$, à savoir $-\sqrt g/(2a^{3/2})$ : la dérivée seconde
+se prolonge continûment et $\courbe_a$ est de classe $\mathcal C^2$ sur
+$]0,+\infty[$.
+\end{lemma}
+
+\begin{proof}
+Sur la branche détente, $\courbe_a'(h)=\sqrt g\,h^{-1/2}$
+(lemme~\ref{lem:derivee}), d'où $\courbe_a''(h)=-\frac12\sqrt g\,h^{-3/2}$.
+
+Sur la branche choc, partons de
+\[
+  \courbe_a'(h)=\frac{\sqrt{g/2}}{2\sqrt a}\;N(h)\,h^{-3/2}(a+h)^{-1/2},
+  \qquad N(h)=a^2+ah+2h^2,\quad N'(h)=a+4h .
+\]
+En dérivant le produit,
+\[
+  \frac{\dd}{\dd h}\Bigl[N\,h^{-3/2}(a+h)^{-1/2}\Bigr]
+  = h^{-5/2}(a+h)^{-3/2}\Bigl[N'h(a+h)-\tfrac32N(a+h)-\tfrac12Nh\Bigr],
+\]
+et le crochet vaut
+\[
+  (a+4h)h(a+h)-\tfrac32(a^2+ah+2h^2)(a+h)-\tfrac12(a^2+ah+2h^2)h
+  = -\tfrac12 a^2(3a+5h),
+\]
+d'où
+\[
+  \courbe_a''(h)
+  =-\frac{\sqrt{g/2}}{2\sqrt a}\cdot\frac{a^2(3a+5h)}{2\,h^{5/2}(a+h)^{3/2}}
+  =-\frac14\sqrt{\frac g2}\;\frac{a^{3/2}(3a+5h)}{(a+h)^{3/2}\,h^{5/2}} .
+\]
+Les deux expressions sont strictement négatives car $g>0$, $a>0$, $h>0$ et
+$3a+5h>0$. Enfin, en $h=a$, la seconde vaut
+\[
+  -\frac14\sqrt{\frac g2}\cdot\frac{a^{3/2}\cdot 8a}{(2a)^{3/2}a^{5/2}}
+  =-\frac{\sqrt g}{2a^{3/2}},
+\]
+comme la première : $\courbe_a''$ se prolonge par continuité en $a$ (et
+$\courbe_a'$ est déjà continue en $a$, lemme~\ref{lem:derivee}).
+\end{proof}
+
+\begin{corollary}[concavité de la courbe d'onde]\label{cor:concave}
+$\courbe_a'$ est strictement décroissante et $\courbe_a$ est strictement concave
+sur $]0,+\infty[$.
+\end{corollary}
+
+\begin{proof}
+D'après \eqref{eq:phi2}, $\courbe_a''<0$ sur chacune des deux branches, donc
+$\courbe_a'$ y est strictement décroissante. Les deux branches de $\courbe_a'$ se
+raccordent en $h=a$ avec la valeur $\sqrt{g/a}$ (lemme~\ref{lem:derivee}) : si
+$x<a<y$, on a donc $\courbe_a'(x)>\sqrt{g/a}>\courbe_a'(y)$, et de même si
+$x=a$ ou $y=a$. Ainsi $\courbe_a'$ est strictement décroissante sur
+$]0,+\infty[$.
+
+Pour $x<y<z$, le théorème des accroissements finis appliqué à $\courbe_a$ sur
+$[x,y]$ puis sur $[y,z]$ fournit $\xi\in\,]x,y[$ et $\eta\in\,]y,z[$ tels que
+\[
+  \frac{\courbe_a(y)-\courbe_a(x)}{y-x}=\courbe_a'(\xi),
+  \qquad
+  \frac{\courbe_a(z)-\courbe_a(y)}{z-y}=\courbe_a'(\eta).
+\]
+Comme $\xi<\eta$ et $\courbe_a'$ est strictement décroissante, la pente de
+$[x,y]$ est strictement supérieure à celle de $[y,z]$ : c'est le critère de
+stricte concavité.
+\end{proof}
+
 %======================================================================
 \section{Existence et unicité de l'état intermédiaire}
 
@@ -447,6 +525,30 @@ Somme de fonctions $\mathcal C^1$ (lemme~\ref{lem:derivee}) ; la somme de deux
 fonctions strictement croissantes est strictement croissante, donc son opposée
 est strictement décroissante (lemme~\ref{lem:mono}). La dérivée est la somme de
 deux termes strictement négatifs.
+\end{proof}
+
+\begin{corollary}[convexité de $\kk$]\label{cor:convexe}
+$\kk$ est strictement convexe sur $]0,+\infty[$, et
+\begin{equation}\label{eq:k2}
+  \kk''(h)=-\courbe_{h_l}''(h)-\courbe_{h_r}''(h)>0
+  \qquad\text{pour } h>0,\ h\notin\{h_l,h_r\} .
+\end{equation}
+En particulier $\kk'$ est strictement croissante.
+\end{corollary}
+
+\begin{proof}
+Les réels $h_l$ et $h_r$ découpent $]0,+\infty[$ en trois intervalles. Sur
+chacun d'eux, chaque courbe $\courbe_{h_l}$, $\courbe_{h_r}$ reste sur une
+branche fixée ; elle y est strictement concave
+(corollaire~\ref{cor:concave}), donc $-\courbe_{h_l}$ et $-\courbe_{h_r}$ y sont
+strictement convexes. Une somme de deux fonctions strictement convexes est
+strictement convexe, donc $\kk$ l'est sur chacun des trois intervalles, avec
+$\kk''=-\courbe_{h_l}''-\courbe_{h_r}''>0$ là où les deux dérivées secondes
+existent, c'est-à-dire hors de $h_l$ et $h_r$ (lemme~\ref{lem:derivee2}).
+Enfin $\kk'$ est continue en $h_l$ et en $h_r$ (lemme~\ref{lem:monok}) et
+strictement croissante sur chacun des trois intervalles : elle est strictement
+croissante sur $]0,+\infty[$, ce qui est le critère de stricte convexité
+globale.
 \end{proof}
 
 \begin{lemma}\label{lem:kpetit}
@@ -581,6 +683,90 @@ sont de même signe, $\Delta h>0$ si $-\kk(h)<0$ c'est-à-dire $h<h_*$ ; et
 $\Delta h<0$ sinon. Dans les deux cas $\Delta h(h-h_*)<0$.
 \end{proof}
 
+\begin{lemma}[inégalité de la tangente]\label{lem:tangente}
+Soit $f$ convexe et dérivable sur un intervalle $I$. Pour tous $x,y\in I$,
+\begin{equation}\label{eq:tangente}
+  f(y)\;\ge\; f(x)+f'(x)\,(y-x).
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+Si $x<y$ : pour une fonction convexe, la pente de la corde
+$\frac{f(y)-f(x)}{y-x}$ est minorée par $f'(x)$, d'où \eqref{eq:tangente} en
+multipliant par $y-x>0$. Si $y<x$, le même argument appliqué à la corde
+$[y,x]$ donne $\frac{f(x)-f(y)}{x-y}\le f'(x)$, ce qui est encore
+\eqref{eq:tangente} (on multiplie par $x-y>0$ puis on change de signe). Pour
+$x=y$ c'est une égalité.
+\end{proof}
+
+\begin{theorem}[convergence monotone de Newton démarré à gauche]\label{thm:newtongauche}
+On suppose $\mathrm{crit}>0$, soit $h_*$ l'unique zéro de $\kk$
+(théorème~\ref{thm:existence}), et soit $h^{(0)}\in\,]0,h_*[$ (c'est-à-dire
+$\kk(h^{(0)})>0$). On pose
+\[
+  h^{(n+1)}=h^{(n)}-\frac{\kk(h^{(n)})}{\kk'(h^{(n)})}.
+\]
+Alors la suite $(h^{(n)})_{n\ge0}$ est bien définie, strictement croissante,
+minorée par $h^{(0)}$ et majorée par $h_*$, et elle converge vers $h_*$. Si un
+itére vaut exactement $h_*$, la convergence est atteinte en un nombre fini de
+pas.
+\end{theorem}
+
+\begin{proof}
+Notons $N(h)=h-\kk(h)/\kk'(h)$ l'application de Newton ; elle est bien définie
+et continue sur $]0,+\infty[$ car $\kk'\in\mathcal C^0$ et $\kk'<0$
+(lemme~\ref{lem:monok}). Montrons par récurrence que, tant que
+$h^{(n)}<h_*$,
+\begin{equation}\label{eq:newtonpas}
+  h^{(n)} \;<\; h^{(n+1)} \;\le\; h_* .
+\end{equation}
+La fonction $\kk$ est strictement convexe sur $]0,+\infty[$
+(corollaire~\ref{cor:convexe}) : l'inégalité de la tangente
+\eqref{eq:tangente} en $x=h^{(n)}$, $y=h_*$ donne
+\[
+  0=\kk(h_*)\;\ge\;\kk(h^{(n)})+\kk'(h^{(n)})\,(h_*-h^{(n)}).
+\]
+Comme $\kk(h^{(n)})>0$ et $\kk'(h^{(n)})<0$, on en tire
+\[
+  \kk'(h^{(n)})\,(h_*-h^{(n)})\;\le\;-\kk(h^{(n)})<0,
+\]
+puis, en divisant par $\kk'(h^{(n)})<0$ (le sens change),
+\[
+  h_*-h^{(n)}\;\ge\;-\frac{\kk(h^{(n)})}{\kk'(h^{(n)})}
+  \;=\;h^{(n+1)}-h^{(n)}>0,
+\]
+qui est exactement \eqref{eq:newtonpas}. De plus, si $h^{(n+1)}<h_*$ on a
+$\kk(h^{(n+1)})>0$ par stricte décroissance de $\kk$, ce qui autorise la
+récurrence.
+
+La suite est donc croissante et majorée par $h_*$ : elle converge vers un réel
+$L\le h_*$. Supposons $L<h_*$. Alors $\kk(L)>0$ et $\kk'(L)<0$, donc
+$N(L)>L$. Mais $h^{(n+1)}=N(h^{(n)})\to N(L)$ par continuité de $N$ en $L$, et
+$h^{(n+1)}\to L$ : d'où $N(L)=L$, contradiction. Ainsi $L=h_*$.
+\end{proof}
+
+\begin{remark}[$\kk$ est convexe, pas concave ; et depuis la droite]\label{rem:convexite}
+C'est $\courbe_a$ qui est concave ; $\kk$ est donc convexe
+($\kk''=-\courbe_{h_l}''-\courbe_{h_r}''>0$). C'est cette convexité, jointe à
+$\kk'<0$, qui fait converger Newton depuis la gauche. Démarré à droite de
+$h_*$, le pas de Newton peut dépasser la racine : avec $g=9{,}81$,
+$h_l=h_r=1$, $u_l-u_r=2$ (donc $\kk=2-2\courbe_1$), on a
+$h_*\simeq1{,}3418$ ; partant de $h^{(0)}=3$, on obtient
+$h^{(1)}\simeq1{,}2448<h_*$, puis la convergence redevient monotone croissante
+car le point est repassé à gauche de $h_*$ et le théorème~\ref{thm:newtongauche}
+s'applique à partir de là.
+\end{remark}
+
+\begin{remark}[le point de départ du code]\label{rem:hzero}
+L'algorithme~\ref{algo:solver} part de $h^{(0)}=10^{-6}$. Ce point est à gauche
+de $h_*$ si et seulement si $\kk(10^{-6})>0$, c'est-à-dire
+(lemme~\ref{lem:kpetit}) si $\mathrm{crit}>4\sqrt{g\,10^{-6}}
+=4\cdot10^{-3}\sqrt g$. Sous cette condition, le théorème~\ref{thm:newtongauche}
+s'applique : la convergence est monotone croissante et aucun itéré ne sort de
+$]0,h_*]$, en particulier aucune racine carrée du code n'est évaluée en un
+nombre négatif.
+\end{remark}
+
 \begin{theorem}[convergence locale quadratique de Newton]\label{thm:newton}
 Sous les hypothèses du théorème~\ref{thm:existence}, il existe $\delta>0$ tel que
 la suite de Newton $h^{(n+1)}=h^{(n)}-\kk(h^{(n)})/\kk'(h^{(n)})$ soit définie
@@ -613,14 +799,19 @@ l'inégalité ci-dessus donne l'estimée quadratique.
 L'algorithme~\ref{algo:solver} démarre en $h^{(0)}=10^{-6}$ et itère le Newton
 pur de la proposition~\ref{prop:signe}, sans sauvegarde (la dérivée
 \texttt{dk} implémentée est bien $\kk'$, vérifié numériquement). On combine donc
-les deux résultats précédents de la façon suivante : si l'on part de
+les résultats précédents de la façon suivante : si l'on part de
 $h^{(0)}\in[\alpha_0,\beta_0]$ et que l'on n'accepte le pas de Newton que
 lorsqu'il reste dans l'encadrement courant (Newton--dichotomie), la convergence
-vers $h_*$ est \emph{globale} et superlinéaire. Tel quel, le code n'offre que la
-convergence locale du théorème~\ref{thm:newton} ; le risque pratique n'est pas
-la convergence vers un autre point (le zéro de $\kk$ est unique,
-théorème~\ref{thm:existence}) mais la sortie du domaine $h>0$ si un itéré
-devient négatif (les racines carrées du code renverraient alors \texttt{NaN}).
+vers $h_*$ est \emph{globale} et superlinéaire. Tel quel, le code offre la
+convergence locale du théorème~\ref{thm:newton} et, lorsque
+$\mathrm{crit}>4\cdot10^{-3}\sqrt g$, la convergence monotone globale du
+théorème~\ref{thm:newtongauche} (le point de départ $10^{-6}$ est alors à
+gauche de $h_*$). Le risque pratique restant n'est pas la convergence vers un
+autre point (le zéro de $\kk$ est unique, théorème~\ref{thm:existence}) mais la
+sortie du domaine $h>0$ si $\mathrm{crit}\le4\cdot10^{-3}\sqrt g$ : le départ
+est alors à droite de $h_*$ et le dépassement de la
+remarque~\ref{rem:convexite} peut se produire (les racines carrées du code
+renverraient \texttt{NaN} sur un itéré négatif).
 
 Remarquons que le lemme~\ref{lem:kpetit} fournit un $h_0>0$ \emph{explicite} et
 le lemme~\ref{lem:knegatif} un $H$ explicite : ajouter
@@ -863,6 +1054,14 @@ Théorème~\ref{thm:dichotomie} & \texttt{bisectSeq\_tendsto} \\
 Proposition~\ref{prop:signe} & \texttt{k\_pos\_iff} \\
 Proposition~\ref{prop:compression} & \texttt{shock\_speed\_lt\_lambda\_left} \\
  & \texttt{shock\_speed\_lt\_ustar} \\
+Lemme~\ref{lem:derivee2} ($\courbe_a''<0$) & \texttt{phiD2\_neg} \\
+ & \texttt{hasDerivAt\_phi}, \texttt{deriv\_phiD1\_of\_ne} \\
+Corollaire~\ref{cor:concave} (concavité de $\courbe_a$) & \texttt{strictConcaveOn\_phi\_of\_lt} \\
+ & \texttt{strictConcaveOn\_phi\_of\_gt} \\
+Corollaire~\ref{cor:convexe} (convexité de $\kk$) & \texttt{strictConvexOn\_k\_of\_lt} \\
+ (zones extrêmes seulement) & \texttt{strictConvexOn\_k\_of\_gt} \\
+Lemme~\ref{lem:tangente} (tangente) & \texttt{le\_of\_convexOn} \\
+Théorème~\ref{thm:newtongauche} (un pas de Newton) & \texttt{newton\_step\_k\_le\_root} \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -875,10 +1074,15 @@ stricte, sa continuité, la stricte décroissance et la continuité de $\kk$,
 l'encadrement explicite de $h_*$, l'existence et l'unicité de $h_*$
 (théorème~\ref{thm:existence}), la compatibilité des deux formules pour $u_*$,
 la convergence globale de la dichotomie (théorème~\ref{thm:dichotomie}), le
-lemme de signe (proposition~\ref{prop:signe}) et deux des inégalités d'entropie
-de Lax pour un $1$-choc (proposition~\ref{prop:compression}).
+lemme de signe (proposition~\ref{prop:signe}), deux des inégalités d'entropie de
+Lax pour un $1$-choc (proposition~\ref{prop:compression}), la dérivée seconde de
+$\courbe_a$ et sa stricte concavité sur chaque branche
+(lemme~\ref{lem:derivee2}, corollaire~\ref{cor:concave}), la stricte convexité de
+$\kk$ sur les deux zones extrêmes (corollaire~\ref{cor:convexe}), l'inégalité de
+la tangente (lemme~\ref{lem:tangente}) et l'inégalité d'un pas de Newton
+$h^{(n)}<h^{(n+1)}\le h_*$ du théorème~\ref{thm:newtongauche}.
 
-Trois remarques sur la traduction.
+Cinq remarques sur la traduction.
 
 \begin{itemize}
   \item La formalisation \emph{n'utilise pas} le lemme~\ref{lem:derivee} : la
@@ -895,16 +1099,40 @@ Trois remarques sur la traduction.
         $\sigma_1>\lambda_1(W_*)$ n'est prouvée qu'en langage naturel (sa
         formalisation demande une manipulation plus lourde de racines carrées),
         et les inégalités portant sur $\sigma_3$ s'en déduisent par symétrie.
+  \item Pour le corollaire~\ref{cor:concave}, Lean prouve la décroissance
+        stricte de $\courbe_a'$ séparément sur chaque branche
+        (\texttt{strictAntiOn\_phiD1\_of\_lt}, \texttt{\_of\_gt}), puis la
+        concavité par le critère de la dérivée
+        (\texttt{StrictAntiOn.strictConcaveOn\_of\_deriv}). Le recollement des
+        deux branches en $h=a$ (qui donne la concavité sur tout
+        $]0,+\infty[$) est fait à la main ici, à partir de la valeur commune
+        $\courbe_a'(a)=\sqrt{g/a}$ ; il n'est pas formalisé.
+  \item De même, Lean prouve la stricte convexité de $\kk$ sur
+        $]0,\min(h_l,h_r)[$ et sur $]\max(h_l,h_r),+\infty[$
+        (\texttt{strictConvexOn\_k\_of\_lt}, \texttt{\_of\_gt}) : ce sont les
+        deux zones où les deux ondes sont de même type. La zone intermédiaire
+        (une détente et un choc) se traite exactement de la même façon mais
+        n'est pas écrite, pas plus que le recollement en $h_l$ et $h_r$ qui
+        donnerait la convexité globale du corollaire~\ref{cor:convexe}.
+  \item Du théorème~\ref{thm:newtongauche}, Lean ne formalise que le pas :
+        \texttt{newton\_step\_k\_le\_root} énonce
+        $h^{(n)}<h^{(n+1)}\le h_*$ pour $h^{(n)}$ et $h_*$ dans la zone des deux
+        détentes, en s'appuyant sur l'inégalité de la tangente
+        (\texttt{le\_of\_convexOn}). Le passage à la limite
+        (suite croissante majorée, continuité de l'application de Newton) est
+        fait à la main.
 \end{itemize}
 
 Ne sont pas formalisés non plus le cas du vide du \S\ref{sec:vide} (l'énoncé
 d'existence et d'unicité suppose $\mathrm{crit}>0$ ; la construction du lit sec
-est un simple recollement de détentes et de l'état $h=0$) et, pour les raisons
-suivantes, la
+est un simple recollement de détentes et de l'état $h=0$), la
 vitesse de convergence quadratique de Newton (théorème~\ref{thm:newton}), qui
-demande un développement de Taylor avec reste intégral, et l'énoncé global du
+demande un développement de Taylor avec reste intégral, l'énoncé global du
 théorème~\ref{thm:entropie} (unicité de la solution autosimilaire parmi les
-solutions faibles). Le présent document en donne la preuve en langage naturel.
+solutions faibles), ainsi que les recolllements et le passage à la limite
+signalés ci-dessus pour la convexité de $\kk$ et le
+théorème~\ref{thm:newtongauche}. Le présent document en donne la preuve en
+langage naturel.
 
 \subsection{Vérification}
 
