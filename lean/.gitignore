@@ -1,0 +1,8 @@
+/.lake/
+/lake-packages/
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+/stvenant.pdf

@@ -1,0 +1,918 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{hyperref}
+
+\hypersetup{colorlinks=true,linkcolor=blue!55!black,urlcolor=blue!55!black}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Théorème}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemme}
+\newtheorem{corollary}[theorem]{Corollaire}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Définition}
+\newtheorem{remark}[theorem]{Remarque}
+\newtheorem{algo}[theorem]{Algorithme}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{blue!60!black},
+  commentstyle=\color{green!35!black},
+  breaklines=true,
+  frame=single,
+  framesep=4pt,
+  columns=fullflexible,
+  keepspaces=true,
+}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\dd}{\,\mathrm{d}}
+\newcommand{\courbe}{\varphi}
+\newcommand{\kk}{k}
+\newcommand{\zl}{z}
+
+\title{Le solveur de Riemann de Saint-Venant de \texttt{rsriem} :\\
+algorithme, preuve d'existence de la solution entropique\\
+et formalisation Lean}
+\author{Dossier \texttt{lean/} du dépôt \texttt{rsriem}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\noindent
+Ce document décrit l'algorithme de résolution du problème de Riemann pour les
+équations de Saint-Venant (eaux peu profondes) tel qu'il est implémenté dans
+\texttt{src/bin/stvenant.rs} et \texttt{src/lib.rs} (fonction \texttt{riem\_sw}),
+puis démontre en langage naturel l'existence et l'unicité de la solution
+entropique dans le cas sans apparition du vide, par convergence de l'algorithme ;
+le cas du vide (lit sec), que le code traite désormais, est décrit au
+\S\ref{sec:vide}. La dernière section décrit la formalisation Lean~4 / Mathlib
+de cette preuve, dans le fichier \texttt{lean/StVenant.lean}.
+
+\tableofcontents
+
+\bigskip
+
+%======================================================================
+\section{Le problème de Riemann}
+
+\subsection{Les équations}
+
+On considère les équations de Saint-Venant unidimensionnelles à fond plat, sans
+frottement, avec une vitesse transversale $v$ purement transportée :
+\begin{equation}\label{eq:sv}
+  \partial_t h + \partial_x(hu) = 0, \qquad
+  \partial_t (hu) + \partial_x\!\left(hu^2 + \tfrac{g}{2}h^2\right) = 0, \qquad
+  \partial_t (hv) + \partial_x(huv) = 0,
+\end{equation}
+où $h>0$ est la hauteur d'eau, $u$ la vitesse horizontale, $v$ la vitesse
+transversale et $g>0$ la gravité. Sous forme conservative
+$\partial_t W + \partial_x F(W) = 0$ avec
+\[
+  W = \begin{pmatrix} h\\ hu\\ hv\end{pmatrix},
+  \qquad
+  F(W) = \begin{pmatrix} hu\\ hu^2 + \frac{g}{2}h^2\\ huv\end{pmatrix}.
+\]
+En variables primitives $Y=(h,u,v)$, la matrice jacobienne
+$F'(W)$ a pour valeurs propres
+\[
+  \lambda_1 = u - c, \qquad \lambda_2 = u, \qquad \lambda_3 = u + c,
+  \qquad c = \sqrt{gh}.
+\]
+Les champs $1$ et $3$ sont vraiment non linéaires, le champ $2$ est linéairement
+dégénéré (onde de contact transportant $v$).
+
+\subsection{Le problème de Riemann et la solution autosimilaire}
+
+Étant donnés deux états $Y_L=(h_l,u_l,v_l)$ et $Y_R=(h_r,u_r,v_r)$ avec
+$h_l,h_r>0$, le problème de Riemann consiste à résoudre \eqref{eq:sv} avec
+\[
+  W(x,0) = W_L \ \ (x<0), \qquad W(x,0) = W_R \ \ (x>0).
+\]
+La solution cherchée est autosimilaire, $W(x,t) = \mathcal{W}(x/t)$, et se
+compose d'ondes séparées par des constantes :
+\[
+  W_L \ \xrightarrow{\ \text{1-onde}\ }\ W_*
+  \ \xrightarrow{\ \text{2-onde (contact)}\ }\ W_{**}
+  \ \xrightarrow{\ \text{3-onde}\ }\ W_R .
+\]
+Pour Saint-Venant, $W_*$ et $W_{**}$ ne diffèrent que par $v$ : on pose
+$W_* = (h_*, h_*u_*, h_*v_l)$ et $W_{**} = (h_*,h_*u_*,h_*v_r)$. Le problème se
+réduit donc à la détermination du couple $(h_*,u_*)$.
+
+\begin{definition}[Conditions d'entropie de Lax]
+\label{def:lax}
+Une discontinuité de vitesse $\sigma$ séparant $W^-$ de $W^+$ dans le $k$-ième
+champ est admissible si
+\[
+  \lambda_k(W^-) > \sigma > \lambda_k(W^+)
+\]
+(choc de compression). Une onde de détente dans le $k$-ième champ est
+admissible si elle ne comprime pas, c'est-à-dire si $\lambda_k$ décroît de
+$W^-$ à $W^+$, et elle est alors donnée par l'éventail
+$\xi = \lambda_k(\mathcal{W}(\xi))$.
+\end{definition}
+
+\subsection{Les courbes d'onde}
+
+Pour le $1$-champ, on cherche les états $(h,u)$ joignables à $(h_l,u_l)$ par une
+onde admissible.
+
+\paragraph{Détente.} L'invariant de Riemann du $1$-champ est $u + 2c$ ; pour une
+détente entre $(h_l,u_l)$ et $(h,u)$ on a donc
+\begin{equation}\label{eq:rare}
+  u = u_l - 2\bigl(\sqrt{gh} - \sqrt{gh_l}\bigr)
+    = u_l - (h - h_l)\,\frac{2\sqrt{g}}{\sqrt{h}+\sqrt{h_l}},
+\end{equation}
+valable pour $h \le h_l$ (\emph{i.e.} $c$ décroît, la détente s'ouvre).
+
+\paragraph{Choc.} Les relations de Rankine--Hugoniot s'écrivent
+\begin{equation}\label{eq:RH}
+  \sigma\,(h - h_l) = hu - h_lu_l, \qquad
+  \sigma\,(hu - h_lu_l) = \Bigl(hu^2 + \tfrac{g}{2}h^2\Bigr)
+    - \Bigl(h_lu_l^2 + \tfrac{g}{2}h_l^2\Bigr).
+\end{equation}
+En éliminant $u$ on obtient (voir \S\ref{sec:entropie})
+\begin{equation}\label{eq:speed1}
+  (\sigma - u_l)^2 = \frac{g\,h\,(h+h_l)}{2h_l}
+  \quad\Longrightarrow\quad
+  \sigma_1 = u_l - \sqrt{\frac{g\,h\,(h+h_l)}{2h_l}}
+  = u_l - (h-h_l)\sqrt{\frac{g(h+h_l)}{2hh_l}},
+\end{equation}
+la seconde égalité venant de $hu = h_lu_l + \sigma(h-h_l)$. D'où
+\begin{equation}\label{eq:choc}
+  u = u_l - (h - h_l)\sqrt{\frac{g\,(h_l+h)}{2h_lh}},
+\end{equation}
+valable pour $h \ge h_l$ (choc de compression, admissible au sens de Lax,
+cf.\ \S\ref{sec:entropie}).
+
+\paragraph{L'objet central.} Les formules \eqref{eq:rare} et \eqref{eq:choc} se
+réécrivent avec la \emph{même} fonction
+\begin{equation}\label{eq:z}
+  \zl(a,b) =
+  \begin{cases}
+    \dfrac{2\sqrt{g}}{\sqrt{a}+\sqrt{b}} & \text{si } a>b, \\[2ex]
+    \sqrt{g}\sqrt{\dfrac{a+b}{2ab}} & \text{si } a\le b,
+  \end{cases}
+\end{equation}
+sous la forme
+\begin{equation}\label{eq:courbe}
+  u = u_l - \courbe_{h_l}(h),
+  \qquad
+  \courbe_a(h) := (h-a)\,\zl(a,h).
+\end{equation}
+En effet, pour $h \le a$ le second membre de \eqref{eq:rare} est
+$(h-a)\,2\sqrt g/(\sqrt h+\sqrt a)$ et pour $h \ge a$ le second membre de
+\eqref{eq:choc} est exactement $(h-a)\,\sqrt{g(a+h)/(2ah)}$ : la fonction
+\eqref{eq:z} sélectionne ainsi automatiquement la branche physique, selon que
+$h$ est plus petit ou plus grand que la hauteur de l'état de référence.
+
+De même, pour le $3$-champ (symétrique, avec $\xi = u+c$) :
+\begin{equation}\label{eq:courbe3}
+  u = u_r + \courbe_{h_r}(h).
+\end{equation}
+
+%======================================================================
+\section{L'algorithme implémenté}
+
+\subsection{Écriture de l'équation scalaire}
+
+L'état intermédiaire est déterminé par l'égalité des deux expressions
+\eqref{eq:courbe} et \eqref{eq:courbe3}, qui donne la fonction
+\begin{equation}\label{eq:k}
+  \kk(h) = u_l - u_r - \courbe_{h_l}(h) - \courbe_{h_r}(h),
+\end{equation}
+c'est-à-dire, en développant,
+\[
+  \kk(h) = u_l - (h-h_l)\,\zl(h_l,h) - u_r - (h-h_r)\,\zl(h_r,h),
+\]
+qui est mot pour mot la fonction \texttt{k} de \texttt{src/lib.rs}. La hauteur
+$h_*$ recherchée est l'unique zéro de $\kk$ ; la vitesse intermédiaire est
+\[
+  u_* = u_l - \courbe_{h_l}(h_*) = u_r + \courbe_{h_r}(h_*).
+\]
+
+Le test de vide est
+\begin{equation}\label{eq:crit}
+  \mathrm{crit} = u_l - u_r + 2\sqrt{gh_l} + 2\sqrt{gh_r} :
+\end{equation}
+il n'y a pas apparition de vide si et seulement si $\mathrm{crit} > 0$. On
+vérifie en effet (Lemme~\ref{lem:kpetit} ci-dessous) que
+\[
+  \lim_{h\to 0^+} \kk(h) = u_l - u_r + 2\sqrt{gh_l} + 2\sqrt{gh_r} = \mathrm{crit},
+\]
+ce qui est exactement la quantité calculée par le code : le signe de
+$\mathrm{crit}$ décide si les deux détentes peuvent se croiser avant $h=0$.
+
+\subsection{Pseudo-code}
+
+\begin{algo}[solveur de Riemann de Saint-Venant, \texttt{riem\_sw}]
+\label{algo:solver}
+Entrées : $W_L, W_R$, $g$, $\xi = x/t$. Sortie : $W(\xi)$.
+\begin{enumerate}
+  \item \textbf{Passage en primitives} :
+        $u_l = (W_L)_2/(W_L)_1$, $v_l = (W_L)_3/(W_L)_1$, idem à droite
+        (\texttt{bal2prim\_sw}).
+  \item \textbf{Test de vide} : $\mathrm{crit} = u_l-u_r+2\sqrt{gh_l}+2\sqrt{gh_r}$
+        (\eqref{eq:crit}). Si $\mathrm{crit}<0$, il n'y a pas d'état
+        intermédiaire : on renvoie directement la solution à lit sec décrite au
+        \S\ref{sec:vide} (deux détentes poussées jusqu'à $h=0$, séparées par
+        l'intervalle de vide $[u_l+2c_l,\,u_r-2c_r]$). Sinon on continue.
+  \item \textbf{Newton} sur $\kk(h)=0$ : on part de $h^{(0)} = 10^{-6}$ et on
+        itère
+        \[
+          h^{(n+1)} = h^{(n)} - \frac{\kk(h^{(n)})}{\kk'(h^{(n)})},
+          \qquad
+          \kk'(h) = -\zl(h_l,h) - (h-h_l)\,\partial_b\zl(h_l,h)
+                    -\zl(h_r,h) - (h-h_r)\,\partial_b\zl(h_r,h),
+        \]
+        (fonctions \texttt{k} et \texttt{dk}), avec le critère d'arrêt
+        $|\dd h| \le 10^{-12}$ et au plus $20$ itérations.
+  \item \textbf{Vitesse intermédiaire} (formules \texttt{us1}, \texttt{us2}) :
+        \[
+          u_*^{(1)} = u_l - \courbe_{h_l}(h_*), \qquad
+          u_*^{(2)} = u_r + \courbe_{h_r}(h_*), \qquad
+          u_* = \tfrac12\bigl(u_*^{(1)} + u_*^{(2)}\bigr).
+        \]
+        À convergence, $u_*^{(1)} = u_*^{(2)}$ (Théorème~\ref{thm:existence}),
+        la moyenne est donc sans effet.
+  \item \textbf{Vitesses d'onde} : pour la $1$-onde,
+        \[
+          \bigl(\lambda_1^-,\lambda_1^+\bigr) =
+          \begin{cases}
+            \bigl(u_l-\sqrt{gh_l},\ u_*-\sqrt{gh_*}\bigr) & \text{si } h_*<h_l
+            \ \text{(détente)},\\[1ex]
+            \bigl(\sigma_1,\sigma_1\bigr),\quad
+            \sigma_1 = u_l - \sqrt{\dfrac{g\,h_*(h_*+h_l)}{2h_l}}
+            & \text{si } h_*\ge h_l \ \text{(choc)},
+          \end{cases}
+        \]
+        et de façon symétrique pour la $3$-onde, avec
+        $\sigma_3 = u_r + \sqrt{g\,h_*(h_*+h_r)/(2h_r)}$.
+  \item \textbf{Échantillonnage} : on applique les formules du
+        tableau~\ref{tab:zones}.
+\end{enumerate}
+\end{algo}
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+zone & intervalle de $\xi$ & $(h,u)$ & $v$ \\
+\midrule
+1 & $\xi<\lambda_1^-$ & $(h_l,u_l)$ & $v_l$\\
+2 & $\lambda_1^-\le\xi<\lambda_1^+$
+  & $u=\frac{u_l+2c_l+2\xi}{3},\ h=\frac{(u-\xi)^2}{g}$ & $v_l$\\
+3 & $\lambda_1^+\le\xi<u_*$ & $(h_*,u_*)$ & $v_l$\\
+4 & $u_*\le\xi<\lambda_3^-$ & $(h_*,u_*)$ & $v_r$\\
+5 & $\lambda_3^-\le\xi<\lambda_3^+$
+  & $u=\frac{u_r-2c_r+2\xi}{3},\ h=\frac{(u-\xi)^2}{g}$ & $v_r$\\
+6 & $\lambda_3^+\le\xi$ & $(h_r,u_r)$ & $v_r$\\
+\bottomrule
+\end{tabular}
+\caption{Zones d'échantillonnage de \texttt{riem\_sw} ($c_{l,r}=\sqrt{gh_{l,r}}$). La
+$2$-onde est un contact en $\xi=u_*$ : $h$ et $u$ y sont continus, seule la
+vitesse transversale $v$ saute, de $v_l$ à $v_r$.}
+\label{tab:zones}
+\end{table}
+
+\subsection{Remarques sur le code}
+
+\begin{remark}[le contact porte la vitesse transversale]
+\label{rem:v}
+La $2$-onde est linéairement dégénérée : c'est une discontinuité de contact en
+$\xi=u_*$ à travers laquelle $h$ et $u$ sont continus et $v$ saute de $v_l$ à
+$v_r$. Le tableau~\ref{tab:zones} en tient compte (zones 3 et 4). Une version
+antérieure du solveur renvoyait $v=0$ dans toute la zone étoile ; c'était
+incorrect dès que $v_l\ne0$, puisque le profil n'était plus une solution du
+problème de Riemann (le saut de $v$ n'était plus placé au bon endroit et sa
+valeur à gauche du contact était fausse). Le test \texttt{tests/stvenant.rs}
+vérifie que $v$ vaut bien $v_l$ à gauche et $v_r$ à droite du contact, et que
+$(h,hu)$ n'y sautent pas.
+\end{remark}
+
+\begin{remark}[moyenne des deux vitesses intermédiaires]
+Le code calcule $u_*^{(1)}$ et $u_*^{(2)}$ (les deux courbes d'onde) et pose
+$u_*=\tfrac12(u_*^{(1)}+u_*^{(2)})$. C'est sans effet sur le résultat : à
+convergence, les deux quantités coïncident (théorème~\ref{thm:existence}), et
+la moyenne ne sert qu'à absorber les erreurs d'arrondi de Newton.
+\end{remark}
+
+\begin{remark}[absence de garde-fou]
+Le code n'utilise qu'un Newton pur, sans sauvegarde par dichotomie, avec
+$h^{(0)}=10^{-6}$ et un abandon (\texttt{panic!}) au bout de $20$ itérations.
+Le Théorème~\ref{thm:existence} donne pourtant un encadrement explicite
+(lemme~\ref{lem:kpetit} et~\ref{lem:knegatif}) qui rendrait la convergence
+\emph{globale} garantie (Théorème~\ref{thm:dichotomie}).
+\end{remark}
+
+%======================================================================
+\section{Étude de la courbe d'onde}
+
+On suppose dans toute cette section $g>0$ et $a>0$.
+
+\begin{lemma}[formes fermées]\label{lem:formes}
+Pour $h>0$ :
+\[
+  \courbe_a(h) = (h-a)\,\zl(a,h) =
+  \begin{cases}
+    2\sqrt g\,\bigl(\sqrt h-\sqrt a\bigr) & \text{si } h\le a,\\[1ex]
+    (h-a)\sqrt{\dfrac{g(a+h)}{2ah}} & \text{si } h\ge a.
+  \end{cases}
+\]
+\end{lemma}
+
+\begin{proof}
+Si $h<a$ (\emph{i.e.} $a>h$), le code utilise la première branche de
+\eqref{eq:z} :
+\[
+  (h-a)\frac{2\sqrt g}{\sqrt h+\sqrt a}
+  = (h-a)\frac{2\sqrt g(\sqrt h-\sqrt a)}{h-a}
+  = 2\sqrt g\,(\sqrt h-\sqrt a),
+\]
+en utilisant $(\sqrt a-\sqrt h)(\sqrt a+\sqrt h)=a-h$ et $h\ne a$. Si $h>a$,
+c'est la seconde branche et il n'y a rien à faire. Pour $h=a$, les deux
+branches valent $0$ et la formule est encore valable.
+\end{proof}
+
+\begin{lemma}[dérivée]\label{lem:derivee}
+$\courbe_a$ est de classe $\mathcal C^1$ sur $]0,+\infty[$ et
+\[
+  \courbe_a'(h) =
+  \begin{cases}
+    \sqrt{\dfrac{g}{h}} & \text{si } h<a,\\[1.5ex]
+    \sqrt{\dfrac g2}\;\dfrac{a^2+ah+2h^2}{2\sqrt a\,h^{3/2}\sqrt{a+h}}
+    & \text{si } h>a,
+  \end{cases}
+\]
+les deux formules coïncidant en $h=a$ avec la valeur $\sqrt{g/a}$. En
+particulier $\courbe_a'(h)>0$ pour tout $h>0$.
+\end{lemma}
+
+\begin{proof}
+Pour $h<a$, \eqref{lem:formes} donne $\courbe_a'(h)=2\sqrt g\cdot\frac{1}{2\sqrt h}=\sqrt{g/h}$.
+Pour $h>a$, posons $w(h)=\sqrt g\sqrt{(a+h)/(2ah)}$, de sorte que
+$\courbe_a=(h-a)w$. Alors
+\[
+  w'(h) = \sqrt{\frac g2}\cdot\Bigl(-\frac{\sqrt a}{2\sqrt{a+h}\,h^{3/2}}\Bigr)
+  = -\frac12\sqrt{\frac g2}\,\frac{\sqrt a}{h^{3/2}\sqrt{a+h}},
+\]
+plus simplement $w'(h)=-\tfrac12\sqrt{g/2}\,\sqrt a\,(a+h)^{-1/2}h^{-3/2}$, d'où
+\[
+  \courbe_a'(h) = w(h)+(h-a)w'(h)
+  = \sqrt{\frac g2}\,\frac{a^2+ah+2h^2}{2\sqrt a\,h^{3/2}\sqrt{a+h}}>0 .
+\]
+La continuité de la dérivée en $h=a$ vient de
+$\courbe_a'(a^+)=\sqrt{g/2}\cdot(4a^2)/(2\sqrt a\,a^{3/2}\sqrt{2a})=\sqrt{g/a}$.
+La fonction \texttt{dk} du code implémente exactement cette dérivée (les deux
+branches de $\zl$ ont été recopiées telles quelles dans \texttt{dz}).
+\end{proof}
+
+\begin{lemma}[monotonie stricte]\label{lem:mono}
+$\courbe_a$ est strictement croissante sur $]0,+\infty[$. Plus précisément,
+pour $0<h_1<h_2$,
+\[
+  \courbe_a(h_1)<\courbe_a(h_2).
+\]
+\end{lemma}
+
+\begin{proof}
+Trois cas.
+\begin{itemize}
+  \item $h_2\le a$ : d'après \eqref{lem:formes},
+        $\courbe_a(h_i)=2\sqrt g(\sqrt{h_i}-\sqrt a)$ et $\sqrt{h_1}<\sqrt{h_2}$.
+  \item $h_1<a<h_2$ : $\courbe_a(h_1)=2\sqrt g(\sqrt{h_1}-\sqrt a)<0$ et
+        $\courbe_a(h_2)=(h_2-a)\sqrt{g(a+h_2)/(2ah_2)}>0$.
+  \item $a\le h_1<h_2$ : les deux membres sont positifs, et
+        \eqref{lem:formes} donne l'équivalence
+        \[
+          \courbe_a(h_1)<\courbe_a(h_2)
+          \iff (h_1-a)^2\frac{a+h_1}{2ah_1} < (h_2-a)^2\frac{a+h_2}{2ah_2}
+          \iff (h_1-a)^2(a+h_1)\,h_2 < (h_2-a)^2(a+h_2)\,h_1,
+        \]
+        (en multipliant par $2ah_1h_2>0$). La différence des deux membres se
+        factorise :
+        \begin{equation}\label{eq:factor}
+          (h_2-a)^2(a+h_2)h_1-(h_1-a)^2(a+h_1)h_2
+          = (h_2-h_1)\,\Theta,
+          \quad
+          \Theta = h_1h_2(h_1+h_2)-a\,h_1h_2-a^3 .
+        \end{equation}
+        Or $\Theta = h_1h_2(h_1+h_2-a)-a^3$ avec $h_1+h_2-a\ge h_2$ (car
+        $a\le h_1$), donc $h_1h_2(h_1+h_2-a)\ge h_1h_2^2$ ; et $a^3\le h_1^3$.
+        Comme $h_1h_2^2>h_1^3$ (car $h_2>h_1>0$ et $h_1>0$), on a
+        $\Theta\ge h_1h_2^2-h_1^3>0$, et le résultat suit.
+\end{itemize}
+\end{proof}
+
+\begin{lemma}[limites]\label{lem:limites}
+$\displaystyle\lim_{h\to0^+}\courbe_a(h)=-2\sqrt{ga}$ et
+$\displaystyle\lim_{h\to+\infty}\courbe_a(h)=+\infty$.
+\end{lemma}
+
+\begin{proof}
+Pour $h\le a$, $\courbe_a(h)=2\sqrt g(\sqrt h-\sqrt a)\to-2\sqrt{ga}$. Pour
+$h\ge a$, $\courbe_a(h)\ge (h-a)\sqrt{g/(2a)}$ car $(a+h)/(h)\ge1$, d'où la
+divergence.
+\end{proof}
+
+%======================================================================
+\section{Existence et unicité de l'état intermédiaire}
+
+On conserve les hypothèses $g>0$, $h_l>0$, $h_r>0$ et on pose
+\begin{equation}\label{eq:kdef}
+  \kk(h) = u_l - u_r - \courbe_{h_l}(h) - \courbe_{h_r}(h),
+  \qquad h>0 .
+\end{equation}
+
+\begin{lemma}\label{lem:monok}
+$\kk$ est de classe $\mathcal C^1$ et strictement décroissante sur
+$]0,+\infty[$, avec
+$\kk'(h) = -\courbe_{h_l}'(h)-\courbe_{h_r}'(h)<0$.
+\end{lemma}
+
+\begin{proof}
+Somme de fonctions $\mathcal C^1$ (lemme~\ref{lem:derivee}) ; la somme de deux
+fonctions strictement croissantes est strictement croissante, donc son opposée
+est strictement décroissante (lemme~\ref{lem:mono}). La dérivée est la somme de
+deux termes strictement négatifs.
+\end{proof}
+
+\begin{lemma}\label{lem:kpetit}
+Pour $0<h\le\min(h_l,h_r)$,
+\[
+  \kk(h) = \mathrm{crit} - 4\sqrt{gh},
+  \qquad \mathrm{crit}=u_l-u_r+2\sqrt{gh_l}+2\sqrt{gh_r}.
+\]
+En particulier, si $\mathrm{crit}>0$ et si
+$h_0=\min\!\Bigl(\dfrac{\mathrm{crit}^2}{64g},\dfrac{\min(h_l,h_r)}{2}\Bigr)$,
+alors $\kk(h_0)\ge \mathrm{crit}/2>0$.
+\end{lemma}
+
+\begin{proof}
+Pour $h\le h_l$ et $h\le h_r$, le lemme~\ref{lem:formes} donne
+$\courbe_{h_l}(h)=2\sqrt g(\sqrt h-\sqrt{h_l})$ et de même à droite, d'où
+\[
+  \kk(h) = u_l-u_r-2\sqrt g\bigl(\sqrt h-\sqrt{h_l}\bigr)-2\sqrt g\bigl(\sqrt h-\sqrt{h_r}\bigr)
+  = \mathrm{crit}-4\sqrt{gh},
+\]
+en utilisant $2\sqrt g\sqrt h=2\sqrt{gh}$. Le choix de $h_0$ donne
+$4\sqrt{gh_0}\le 4\sqrt{g\,\mathrm{crit}^2/(64g)}=\mathrm{crit}/2$.
+\end{proof}
+
+\begin{lemma}\label{lem:knegatif}
+Il existe $H>0$ tel que $\kk(H)<0$ ; on peut prendre
+\[
+  H = h_l+h_r+1+\frac{|u_l-u_r|+h_l\sqrt{g/(2h_l)}+h_r\sqrt{g/(2h_r)}}
+                        {\sqrt{g/(2h_l)}+\sqrt{g/(2h_r)}} .
+\]
+\end{lemma}
+
+\begin{proof}
+Pour $h\ge h_l$, $\zl(h_l,h)=\sqrt{g(h_l+h)/(2h_lh)}\ge\sqrt{g/(2h_l)}$, donc
+$\courbe_{h_l}(h)\ge (h-h_l)\sqrt{g/(2h_l)}$ ; de même à droite. Ainsi
+\[
+  \kk(h)\le u_l-u_r+h_l\sqrt{\tfrac{g}{2h_l}}+h_r\sqrt{\tfrac{g}{2h_r}}
+  - h\Bigl(\sqrt{\tfrac{g}{2h_l}}+\sqrt{\tfrac{g}{2h_r}}\Bigr) \xrightarrow[h\to+\infty]{} -\infty
+\]
+et le $H$ proposé rend le second membre strictement négatif.
+\end{proof}
+
+\begin{theorem}[existence et unicité, cas sans vide]\label{thm:existence}
+Soit $g>0$, $h_l>0$, $h_r>0$, $u_l,u_r\in\R$ et supposons
+\[
+  \mathrm{crit} = u_l-u_r+2\sqrt{gh_l}+2\sqrt{gh_r}>0
+\]
+(pas d'apparition de vide). Alors il existe un unique $h_*>0$ tel que
+$\kk(h_*)=0$. Pour cet $h_*$, la vitesse
+\[
+  u_* := u_l-\courbe_{h_l}(h_*) = u_r+\courbe_{h_r}(h_*)
+\]
+est bien définie sans ambiguïté (les deux formules coïncident).
+\end{theorem}
+
+\begin{proof}
+\emph{Existence.} Soient $h_0$ et $H$ comme aux lemmes~\ref{lem:kpetit}
+et~\ref{lem:knegatif}, avec $0<h_0<H$. La fonction $\kk$ est continue sur le
+segment $[h_0,H]$ (lemme~\ref{lem:monok}) et
+$\kk(H)<0<\kk(h_0)$ ; le théorème des valeurs intermédiaires fournit
+$h_*\in\,]h_0,H[$ tel que $\kk(h_*)=0$.
+
+\emph{Unicité.} Si $\kk(h_1)=\kk(h_2)=0$ avec $0<h_1<h_2$, la décroissance
+stricte du lemme~\ref{lem:monok} donnerait $0=\kk(h_2)<\kk(h_1)=0$ :
+contradiction.
+
+\emph{Compatibilité.} $\kk(h_*)=0$ s'écrit
+$u_l-\courbe_{h_l}(h_*)=u_r+\courbe_{h_r}(h_*)$, d'où l'égalité annoncée.
+\end{proof}
+
+\begin{remark}[interprétation]
+Le théorème dit exactement que \emph{les deux courbes d'onde se rencontrent en
+un unique point} : $\courbe_{h_l}$ décrit l'état joignable depuis la gauche par
+une $1$-onde admissible et $h\mapsto u_r+\courbe_{h_r}(h)$ l'état joignable
+depuis la droite par une $3$-onde admissible ; la première est strictement
+décroissante en $h$, la seconde strictement croissante, d'où l'intersection
+unique. L'hypothèse $\mathrm{crit}>0$ garantit que l'intersection a lieu à
+hauteur strictement positive : c'est l'absence de vide.
+\end{remark}
+
+%======================================================================
+\section{Convergence de l'algorithme}
+
+\subsection{Dichotomie et convergence globale}
+
+\begin{theorem}[dichotomie]\label{thm:dichotomie}
+Sous les hypothèses du théorème~\ref{thm:existence}, soit
+$[\alpha_0,\beta_0]=[h_0,H]$ l'encadrement explicite des
+lemmes~\ref{lem:kpetit} et~\ref{lem:knegatif}, de sorte que
+$\kk(\alpha_0)>0>\kk(\beta_0)$. On définit par récurrence
+\[
+  m_n = \frac{\alpha_n+\beta_n}2,\qquad
+  (\alpha_{n+1},\beta_{n+1})=
+  \begin{cases}
+    (m_n,\beta_n) & \text{si } \kk(m_n)\ge0,\\
+    (\alpha_n,m_n) & \text{si } \kk(m_n)<0 .
+  \end{cases}
+\]
+Alors $\alpha_n\le h_*\le\beta_n$ pour tout $n$, et
+$|\beta_n-\alpha_n|=2^{-n}(\beta_0-\alpha_0)$ : les deux suites convergent vers
+$h_*$.
+\end{theorem}
+
+\begin{proof}
+L'invariant $\kk(\alpha_n)\ge0\ge\kk(\beta_n)$, joint à la stricte décroissance
+et à la continuité de $\kk$, donne par le théorème des valeurs intermédiaires
+l'existence d'un zéro dans $[\alpha_n,\beta_n]$ ; par unicité
+(théorème~\ref{thm:existence}) c'est $h_*$. La longueur de l'intervalle est
+divisée par deux à chaque étape, d'où
+$|h_*-\alpha_n|,|h_*-\beta_n|\le 2^{-n}(\beta_0-\alpha_0)\to0$.
+\end{proof}
+
+\subsection{Itération de Newton}
+
+\begin{proposition}[signe du pas de Newton]\label{prop:signe}
+Soit $h>0$, $h\ne h_*$. Alors
+\[
+  \kk(h)\cdot\kk'(h)\ \text{et}\ h-h_*\ \text{sont de signes opposés}
+  \qquad\text{et}\qquad
+  \kk(h)\,(h-h_*)>0 ,
+\]
+autrement dit le pas de Newton
+$\Delta h=-\kk(h)/\kk'(h)$ vérifie $\Delta h\,(h-h_*)<0$ : l'itéré se déplace
+vers $h_*$.
+\end{proposition}
+
+\begin{proof}
+$\kk$ est strictement décroissante donc $\kk(h)$ et $h-h_*$ sont de signes
+opposés ; $\kk'(h)<0$ (lemme~\ref{lem:monok}). Donc
+$\Delta h = -\kk(h)/\kk'(h)$ : numérateur $-\kk(h)$ et dénominateur $\kk'(h)<0$
+sont de même signe, $\Delta h>0$ si $-\kk(h)<0$ c'est-à-dire $h<h_*$ ; et
+$\Delta h<0$ sinon. Dans les deux cas $\Delta h(h-h_*)<0$.
+\end{proof}
+
+\begin{theorem}[convergence locale quadratique de Newton]\label{thm:newton}
+Sous les hypothèses du théorème~\ref{thm:existence}, il existe $\delta>0$ tel que
+la suite de Newton $h^{(n+1)}=h^{(n)}-\kk(h^{(n)})/\kk'(h^{(n)})$ soit définie
+pour tout $n$ dès que $|h^{(0)}-h_*|<\delta$, et converge vers $h_*$
+quadratiquement :
+$|h^{(n+1)}-h_*|\le C|h^{(n)}-h_*|^2$.
+\end{theorem}
+
+\begin{proof}
+$\kk$ est $\mathcal C^1$ sur $]0,+\infty[$ et $\kk'(h_*)\ne0$ : on peut donc
+écrire au voisinage de $h_*$
+$\kk(h)=\kk'(h_*)(h-h_*)+\varepsilon(h)(h-h_*)$ avec $\varepsilon(h)\to0$, puis
+choisir $\delta>0$ tel que $|\varepsilon(h)|\le|\kk'(h_*)|/2$ et
+$|\kk'(h)-\kk'(h_*)|\le|\kk'(h_*)|/2$ sur $]h_*-\delta,h_*+\delta[$. Pour un tel
+$h$,
+\[
+  h-h^{(1)} = h-h_*+\frac{\kk(h)}{\kk'(h)}
+  = (h-h_*)\Bigl(1+\frac{\kk'(h_*)+\varepsilon(h)}{\kk'(h)}\Bigr),
+\]
+donc $|h-h^{(1)}|\le \kappa|h-h_*|$ avec $\kappa\le \frac{|\varepsilon(h)|+|\kk'(h_*)-
+\kk'(h)|}{|\kk'(h)|}\le \frac{|\kk'(h_*)|}{|\kk'(h_*)|/2}=2$ dans le pire cas et
+en fait $\kappa\le C|h-h_*|$ pour une constante $C$ (car
+$\varepsilon(h)=O(h-h_*)$ et $\kk'\in\mathcal C^1$). En particulier, pour
+$|h-h_*|<\min(\delta,1/(2C))$, on a $|h-h^{(1)}|<|h-h_*|/2$ : l'itération reste
+dans le voisinage, la décroissance géométrique donne la convergence, et
+l'inégalité ci-dessus donne l'estimée quadratique.
+\end{proof}
+
+\begin{remark}[ce que fait réellement le code]
+L'algorithme~\ref{algo:solver} démarre en $h^{(0)}=10^{-6}$ et itère le Newton
+pur de la proposition~\ref{prop:signe}, sans sauvegarde (la dérivée
+\texttt{dk} implémentée est bien $\kk'$, vérifié numériquement). On combine donc
+les deux résultats précédents de la façon suivante : si l'on part de
+$h^{(0)}\in[\alpha_0,\beta_0]$ et que l'on n'accepte le pas de Newton que
+lorsqu'il reste dans l'encadrement courant (Newton--dichotomie), la convergence
+vers $h_*$ est \emph{globale} et superlinéaire. Tel quel, le code n'offre que la
+convergence locale du théorème~\ref{thm:newton} ; le risque pratique n'est pas
+la convergence vers un autre point (le zéro de $\kk$ est unique,
+théorème~\ref{thm:existence}) mais la sortie du domaine $h>0$ si un itéré
+devient négatif (les racines carrées du code renverraient alors \texttt{NaN}).
+
+Remarquons que le lemme~\ref{lem:kpetit} fournit un $h_0>0$ \emph{explicite} et
+le lemme~\ref{lem:knegatif} un $H$ explicite : ajouter
+\texttt{if hs <= h0 || hs >= H} dans la boucle de Newton suffirait à rendre la
+convergence inconditionnelle.
+\end{remark}
+
+%======================================================================
+\section{La solution entropique}
+\label{sec:entropie}
+
+Il reste à vérifier que l'échantillonnage du tableau~\ref{tab:zones} construit
+une solution : les ondes construites doivent satisfaire les conditions
+d'entropie de Lax (définition~\ref{def:lax}) et être ordonnées.
+
+\subsection{Dérivation de la vitesse de choc}
+
+Écartons $u$ entre les deux relations de Rankine--Hugoniot \eqref{eq:RH}. La
+première s'écrit $hu = h_lu_l+\sigma(h-h_l)$ ; en la portant dans la seconde
+multipliée par $h$ et en divisant par $h_l-h\ne0$, il vient
+\[
+  \sigma^2 h_l = -h_lu_l^2 + 2h_lu_l\sigma + \frac g2\,(h_l+h)\,h ,
+\]
+c'est-à-dire
+\[
+  (\sigma-u_l)^2 = \frac{g h (h+h_l)}{2h_l},
+\]
+d'où, pour le $1$-choc (l'onde se propage vers la gauche, $\sigma<u_l$) puis en
+utilisant la première relation,
+\begin{equation}\label{eq:sigma1}
+  \sigma_1 = u_l-\sqrt{\frac{g h_*(h_*+h_l)}{2h_l}}
+  = u_l+\frac{j}{h_l},\qquad
+  j = -\sqrt g\,\sqrt{h_lh_*}\,\sqrt{\frac{h_l+h_*}{2}}
+  \quad\text{(forme du code)} ,
+\end{equation}
+et
+\[
+  u_* = u_l-(h_*-h_l)\sqrt{\frac{g(h_*+h_l)}{2h_lh_*}} .
+\]
+
+\subsection{Conditions de Lax dans le cas d'un choc}
+
+\begin{proposition}[compression]\label{prop:compression}
+Soit $h_*>h_l$ et notons
+$\sigma_1=u_l-\sqrt{gh_*(h_*+h_l)/(2h_l)}$. Alors
+\[
+  \lambda_1(W_L) = u_l-\sqrt{gh_l} > \sigma_1 > \lambda_1(W_*)=u_*-\sqrt{gh_*},
+\]
+et de plus $\sigma_1<u_*$ et $u_*<\sigma_3$ ; les vitesses vérifient donc
+l'ordre de Lax
+\[
+  \lambda_1(W_L)>\sigma_1>\lambda_1(W_*) ,\qquad
+  u_*<\sigma_3<\lambda_3(W_R) ,\qquad
+  \sigma_1<u_*<\sigma_3 .
+\]
+\end{proposition}
+
+\begin{proof}
+\emph{$\sigma_1<\lambda_1(W_L)$.} Il suffit de comparer les racines :
+$h_*(h_*+h_l)>\ h_l\cdot 2h_l=2h_l^2$ puisque $h_*>h_l$.
+
+\emph{$\sigma_1>\lambda_1(W_*)$.} Posons $A=h_*$, $B=h_l$, $s=\sqrt A$, $t=\sqrt B$
+(de sorte que $s>t>0$) ; en divisant par $\sqrt g$, l'inégalité cherchée
+s'écrit
+\[
+  \frac{s^2-t^2}{st}\sqrt{\frac{s^2+t^2}{2}}+s>\frac{s}{t}\sqrt{\frac{s^2+t^2}{2}} ,
+\]
+et, après multiplication par $t>0$ et regroupement des deux termes en
+$\sqrt{(s^2+t^2)/2}$,
+\[
+  st>\frac{t^2}{s}\sqrt{\frac{s^2+t^2}{2}}
+  \iff s^2>t\sqrt{\frac{s^2+t^2}{2}}
+  \iff 2s^4>t^2(s^2+t^2)
+  \iff 2A^2>B(A+B)
+  \iff (A-B)(2A+B)>0 ,
+\]
+vrai car $A>B>0$ (toutes les quantités sont positives, l'élévation au carré est
+licite).
+
+\emph{$\sigma_1<u_*$.} Un calcul direct donne
+\[
+  u_*-\sigma_1 = \sqrt{\frac{g h_*(h_*+h_l)}{2h_l}}\Bigl(1-\frac{h_*-h_l}{h_*}\Bigr)
+  = \frac{h_l}{h_*}\sqrt{\frac{g h_*(h_*+h_l)}{2h_l}}>0 .
+\]
+Les assertions sur $\sigma_3$ s'obtiennent par symétrie ($h_*\mapsto h_r$,
+$u_l\mapsto u_r$, changement de signe) et donnent $\sigma_3>u_*$,
+$\lambda_3(W_R)>\sigma_3>\lambda_3(W_*)$.
+\end{proof}
+
+\subsection{Détentes et contact}
+
+Si $h_*<h_l$, la $1$-onde est une détente. Sur cette détente
+$u+2c=u_l+2c_l$ et donc $\lambda_1=u-c=u_l+2c_l-3c$, qui est strictement
+décroissante en $c$ : $\lambda_1(W_L)=u_l-c_l>\lambda_1(W_*)=u_*-c_*$ dès que
+$c_*>c_l$, c'est-à-dire $h_*<h_l$. La détente est donc admissible au sens de
+Lax, et l'inversion de $\xi=\lambda_1=u-c$ avec $u+2c=u_l+2c_l$ donne
+\[
+  c=\frac{u_l+2c_l-\xi}{3},\qquad u=\frac{u_l+2c_l+2\xi}{3},\qquad h=\frac{(u-\xi)^2}{g},
+\]
+qui est exactement la formule de la zone~2 du tableau~\ref{tab:zones} ($h=c^2/g$
+et $u-\xi = c$). Le calcul pour la $3$-onde est symétrique
+($u-2c=u_r-2c_r$).
+
+Enfin, la $2$-onde est le champ linéairement dégénéré $\lambda_2=u$ : elle
+consiste en la discontinuité de contact en $\xi=u_*$ à travers laquelle $h$ et
+$u$ sont continus et $v$ saute de $v_l$ à $v_r$ (d'où la remarque~\ref{rem:v}).
+
+\begin{theorem}[solution entropique]\label{thm:entropie}
+Sous les hypothèses du théorème~\ref{thm:existence}, la fonction
+$\mathcal W:\xi\mapsto W(\xi)$ définie par l'algorithme~\ref{algo:solver}
+(formules du tableau~\ref{tab:zones}) est l'unique solution autosimilaire du
+problème de Riemann constituée d'ondes admissibles au sens de Lax.
+\end{theorem}
+
+\begin{proof}
+Le théorème~\ref{thm:existence} fournit $h_*$ et $u_*$ de sorte que les relations
+de saut/détente \eqref{eq:courbe} et \eqref{eq:courbe3} sont satisfaites : les
+états $(h_l,u_l)$ et $(h_*,u_*)$ sont reliés par une $1$-onde dont la nature
+(détente ou choc) et la vitesse sont exactement celles calculées à l'étape 5 de
+l'algorithme ; de même pour $(h_*,u_*)$ et $(h_r,u_r)$ avec une $3$-onde. La
+proposition~\ref{prop:compression} et le paragraphe ci-dessus montrent que ces
+ondes vérifient les conditions de Lax. Le contact en $\xi=u_*$ est admissible
+puisque $\lambda_2=u$ est constant à travers lui (champ linéairement dégénéré).
+Enfin, les vitesses sont ordonnées,
+$\lambda_1(W_L)\ge\sigma_1>\lambda_1(W_*)$, $\lambda_1(W_*)\le u_*$, et
+symétriquement à droite, de sorte que chaque $\xi$ appartient à une zone et une
+seule : $\mathcal W$ est bien définie et constante sur les zones, avec les
+sauts aux vitesses calculées. L'unicité découle de l'unicité de $h_*$
+(théorème~\ref{thm:existence}) et du fait que les courbes d'onde sont
+strictement monotones, donc ne peuvent se couper qu'une fois ; c'est la
+démonstration classique de l'unicité de la solution autosimilaire pour un
+système strictement hyperbolique $2\times2$ (voir par exemple Godlewski--Raviart,
+ou LeVeque, \emph{Finite Volume Methods for Hyperbolic Problems}, ch.~6).
+\end{proof}
+
+\subsection{Le cas du vide}
+\label{sec:vide}
+
+Lorsque $\mathrm{crit}\le 0$, les deux détentes se croisent avant que $h$ ne
+s'annule : la solution comporte un lit sec et il n'y a plus d'état
+intermédiaire. Les détentes sont alors simplement poussées jusqu'à $h=0$. La
+détente du $1$-champ, sur laquelle $u+2c=u_l+2c_l$, atteint l'état sec
+($c=0$) en
+\begin{equation}\label{eq:bordvide}
+  \xi = u_l + 2c_l ,
+\end{equation}
+et la détente du $3$-champ, sur laquelle $u-2c=u_r-2c_r$, atteint l'état sec en
+$\xi = u_r - 2c_r$. Le lit sec apparaît exactement lorsque
+\begin{equation}\label{eq:videtest}
+  u_l + 2c_l < u_r - 2c_r
+  \iff u_l - u_r + 2c_l + 2c_r < 0
+  \iff \mathrm{crit} < 0 ,
+\end{equation}
+qui est bien le test implémenté. Sur l'intervalle
+$[u_l+2c_l,\,u_r-2c_r]$ la solution est $h=0$ et $hu=hv=0$ ; ailleurs elle
+garde la forme habituelle (tableau~\ref{tab:zonesvide}), les détentes étant
+paramétrées comme dans les zones 2 et 5 du tableau~\ref{tab:zones}.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+zone & intervalle de $\xi$ & $(h,u)$ & $v$ \\
+\midrule
+1 & $\xi<u_l-c_l$ & $(h_l,u_l)$ & $v_l$\\
+2 & $u_l-c_l\le\xi<u_l+2c_l$
+  & $u=\frac{u_l+2c_l+2\xi}{3},\ h=\frac{(u-\xi)^2}{g}$ & $v_l$\\
+3 & $u_l+2c_l\le\xi<u_r-2c_r$ & $(0,0)$ & $0$\\
+4 & $u_r-2c_r\le\xi<u_r+c_r$
+  & $u=\frac{u_r-2c_r+2\xi}{3},\ h=\frac{(u-\xi)^2}{g}$ & $v_r$\\
+5 & $u_r+c_r\le\xi$ & $(h_r,u_r)$ & $v_r$\\
+\bottomrule
+\end{tabular}
+\caption{Échantillonnage dans le cas du vide ($\mathrm{crit}<0$) : le lit sec
+occupe la zone 3. Aux bords du vide, $h\to0$ et $hv\to0$, donc les variables
+conservatives sont continues.}
+\label{tab:zonesvide}
+\end{table}
+
+Ce profil est encore une solution du problème de Riemann, et il est admissible
+au sens de Lax : les deux ondes sont des détentes ($\lambda_1$ décroît de
+$u_l-c_l$ à $u_l+2c_l$ dans la première, $\lambda_3$ croît de $u_r-2c_r$ à
+$u_r+c_r$ dans la seconde), et sur le lit sec l'équation est trivialement
+satisfaite, le flux étant nul. C'est la limite, quand
+$\mathrm{crit}\to0^+$, des solutions sans vide du théorème~\ref{thm:existence}.
+Le code renvoie ces formules directement, sans passer par Newton (qui n'a plus
+d'objet : le zéro de $\kk$ serait en $h_*=0$).
+
+En revanche, le cas où l'un des états initiaux est lui-même sec
+($h_l=0$ ou $h_r=0$) n'est pas traité : le passage en variables primitives
+(\texttt{bal2prim\_sw}) y divise par $h$. C'est un problème différent (donnée
+initiale sèche, pour lequel la vitesse n'est pas définie) ; il faudrait fixer
+une convention sur $hu$ lorsque $h=0$.
+
+\medskip
+\noindent
+\emph{Bilan.} On a donc : $\mathrm{crit}>0$ $\Rightarrow$ encadrement explicite
+de $h_*$ $\Rightarrow$ convergence de la dichotomie (et de Newton avec
+sauvegarde) $\Rightarrow$ existence et unicité de $h_*$ $\Rightarrow$ existence
+et unicité de la solution entropique autosimilaire. La seule hypothèse est
+l'absence de vide $\mathrm{crit}>0$. Si $\mathrm{crit}\le0$, les deux détentes
+se croisent et la solution comporte un lit sec ; le solveur la construit
+directement par les formules du \S\ref{sec:vide} (détentes poussées jusqu'à
+$h=0$ et intervalle de vide entre elles), sans chercher d'état intermédiaire.
+La formalisation Lean ne couvre que le cas $\mathrm{crit}>0$.
+
+%======================================================================
+\section{Formalisation Lean}
+
+La preuve ci-dessus est formalisée dans \texttt{lean/StVenant.lean} (Lean~4 +
+Mathlib). Le projet se compile par
+\begin{lstlisting}
+cd lean && lake build
+\end{lstlisting}
+et le fichier ne contient aucun \texttt{sorry} : \texttt{lake build} échouerait
+sinon (les \texttt{sorry} sont interdits, cf.\ \texttt{lakefile.lean}).
+
+\subsection{Correspondance entre le texte et le code Lean}
+
+Les définitions suivent exactement le code Rust :
+\texttt{z g a b} est la fonction \eqref{eq:z}, \texttt{phi g a h} la courbe
+d'onde \eqref{eq:courbe}, \texttt{k g ul ur hl hr h} la fonction
+\eqref{eq:kdef}, \texttt{crit g hl hr ul ur} la quantité \eqref{eq:crit}.
+
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Énoncé du texte & Nom Lean \\
+\midrule
+Lemme~\ref{lem:formes} (formes fermées) & \texttt{phi\_eq\_of\_le}, \texttt{phi\_eq\_of\_ge} \\
+Lemme~\ref{lem:mono} (monotonie stricte) & \texttt{phi\_strictMonoOn} \\
+Lemme~\ref{lem:monok} ($\kk$ continue, strictement décroissante) & \texttt{k\_strictAntiOn}, \texttt{continuousOn\_k} \\
+Lemme~\ref{lem:kpetit} & \texttt{k\_eq\_of\_le}, \texttt{exists\_pos\_k} \\
+Lemme~\ref{lem:knegatif} & \texttt{exists\_neg\_k} \\
+Théorème~\ref{thm:existence} & \texttt{exists\_unique\_star} \\
+Compatibilité $u_*^{(1)}=u_*^{(2)}$ & \texttt{us1\_eq\_us2} \\
+Théorème~\ref{thm:dichotomie} & \texttt{bisectSeq\_tendsto} \\
+Proposition~\ref{prop:signe} & \texttt{k\_pos\_iff} \\
+Proposition~\ref{prop:compression} & \texttt{shock\_speed\_lt\_lambda\_left} \\
+ & \texttt{shock\_speed\_lt\_ustar} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Ce qui est formalisé, ce qui ne l'est pas}
+
+Sont formalisés complètement (sans axiome supplémentaire, cf.\ la section
+« vérification » ci-dessous) : les formes fermées de $\courbe_a$, sa monotonie
+stricte, sa continuité, la stricte décroissance et la continuité de $\kk$,
+l'encadrement explicite de $h_*$, l'existence et l'unicité de $h_*$
+(théorème~\ref{thm:existence}), la compatibilité des deux formules pour $u_*$,
+la convergence globale de la dichotomie (théorème~\ref{thm:dichotomie}), le
+lemme de signe (proposition~\ref{prop:signe}) et deux des inégalités d'entropie
+de Lax pour un $1$-choc (proposition~\ref{prop:compression}).
+
+Trois remarques sur la traduction.
+
+\begin{itemize}
+  \item La formalisation \emph{n'utilise pas} le lemme~\ref{lem:derivee} : la
+        monotonie de $\courbe_a$ est démontrée directement, par l'identité
+        algébrique \eqref{eq:factor} et la croissance de $\sqrt{\cdot}$
+        (\texttt{phi\_lt\_of\_ge\_left}). Le calcul de dérivée reste la façon la
+        plus lisible de comprendre le résultat, mais il n'est pas nécessaire.
+  \item Le lemme~\ref{lem:limites} n'est pas formalisé : les bornes explicites
+        des lemmes~\ref{lem:kpetit} et~\ref{lem:knegatif} le remplacent
+        avantageusement (elles donnent le même résultat, sous forme
+        quantitative).
+  \item Pour la proposition~\ref{prop:compression}, seules
+        $\sigma_1<\lambda_1(W_L)$ et $\sigma_1<u_*$ sont formelles. L'inégalité
+        $\sigma_1>\lambda_1(W_*)$ n'est prouvée qu'en langage naturel (sa
+        formalisation demande une manipulation plus lourde de racines carrées),
+        et les inégalités portant sur $\sigma_3$ s'en déduisent par symétrie.
+\end{itemize}
+
+Ne sont pas formalisés non plus le cas du vide du \S\ref{sec:vide} (l'énoncé
+d'existence et d'unicité suppose $\mathrm{crit}>0$ ; la construction du lit sec
+est un simple recollement de détentes et de l'état $h=0$) et, pour les raisons
+suivantes, la
+vitesse de convergence quadratique de Newton (théorème~\ref{thm:newton}), qui
+demande un développement de Taylor avec reste intégral, et l'énoncé global du
+théorème~\ref{thm:entropie} (unicité de la solution autosimilaire parmi les
+solutions faibles). Le présent document en donne la preuve en langage naturel.
+
+\subsection{Vérification}
+
+Le fichier se termine par des \texttt{\#print axioms} : Lean confirme que
+chacun des théorèmes principaux ne dépend que des axiomes standard
+(\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}). Le
+\texttt{lakefile.lean} active de plus \texttt{warningAsError}, ce qui
+transforme en erreur le message « declaration uses \texttt{sorry} » : un
+\texttt{sorry} ferait échouer \texttt{lake build}.
+
+\end{document}
